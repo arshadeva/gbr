@@ -1,0 +1,8 @@
+<resources>
+    <style name="GameTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <color name="bg">#070B16</color>
+    <color name="icon_bg">#0A1A4A</color>
+</resources>

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>GBL27</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="game" class="hidden"></div>
+<div id="rotate">Putar HP ke mode lanskap 📱↻</div>
+<script>
+  window.onerror = function (m, s, l, c, e) { try { console.error(m, l, c); } catch (x) {} };
+  window.gblBackGame = function () {
+    var g = document.getElementById('game');
+    if (g && !g.classList.contains('hidden')) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Escape' })); return true; }
+    return window.gblBack ? window.gblBack() : false;
+  };
+</script>
+<script src="game.js"></script>
+</body>
+</html>

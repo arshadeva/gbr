@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.oscar.gbl27'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.oscar.gbl27'
+        minSdk 26
+        targetSdk 34
+        versionCode (System.getenv('GITHUB_RUN_NUMBER') ? System.getenv('GITHUB_RUN_NUMBER').toInteger() + 1 : 1)
+        versionName "1.0." + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+    signingConfigs {
+        // Kunci tetap (di repo) supaya update APK bisa dipasang menimpa versi lama tanpa kehilangan save data
+        release {
+            storeFile file('../gbl27.keystore')
+            storePassword 'gbl27oscar'
+            keyAlias 'gbl27'
+            keyPassword 'gbl27oscar'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    androidResources { noCompress += ['js', 'html', 'css'] }
+}

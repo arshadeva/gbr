@@ -24,6 +24,7 @@ function geo() {
   torso.scale(1, 1, 0.62);
   G.torso = torso;
   G.shoulder = new THREE.SphereGeometry(0.064, 14, 10);
+  G.chestTop = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2); G.chestTop.scale(0.205, 0.045, 0.128);
   G.pelvis = new THREE.CylinderGeometry(0.16, 0.17, 0.2, 18); G.pelvis.scale(1, 1, 0.7);
   G.upperArm = new THREE.CapsuleGeometry(0.048, 0.2, 6, 12); G.upperArm.translate(0, -0.14, 0);
   G.sleeve = new THREE.CylinderGeometry(0.062, 0.056, 0.15, 14); G.sleeve.translate(0, -0.07, 0);
@@ -92,7 +93,7 @@ function shirtBase(g, w, h, kit) {
     g.fill(); g.restore();
   }
   // kerah & detail jahitan agar tidak polos
-  g.fillStyle = c2; g.fillRect(0, 0, w, 7);
+  g.fillStyle = kit.sleeve || c1; g.fillRect(0, 0, w, 7);
   g.globalAlpha = 0.08; g.fillStyle = '#000';
   for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 1);
   g.globalAlpha = 0.15; g.fillRect(0, h - 10, w, 10);
@@ -145,7 +146,7 @@ export function faceTexture(look) {
       // belakang kepala lebih turun
       g.fillRect(cx + 110, 0, 190, h * 0.5);
       // cambang
-      g.fillRect(cx - 82, h * top, 10, 40); g.fillRect(cx + 72, h * top, 10, 40);
+      g.globalAlpha = 0.7; g.fillRect(cx - 84, h * top, 6, 18); g.fillRect(cx + 78, h * top, 6, 18); g.globalAlpha = 1;
       if (look.hair === 0) { g.globalAlpha = 0.25; g.fillStyle = skin; for (let i = 0; i < 400; i++) g.fillRect(Math.random() * w, Math.random() * h * top, 2, 2); g.globalAlpha = 1; }
     }
     const ey = h * 0.47, ex = 27 + look.face * 1.5;
@@ -162,12 +163,12 @@ export function faceTexture(look) {
       g.strokeStyle = shade(skin, 0.55); g.lineWidth = 2; g.beginPath(); g.ellipse(cx + s * ex, ey, 10, 6, 0, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
     }
     // hidung (bayangan)
-    g.fillStyle = shade(skin, 0.78);
-    g.beginPath(); g.ellipse(cx, h * 0.6, 9, 5, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = shade(skin, 0.6); g.fillRect(cx - 7, h * 0.6, 4, 3); g.fillRect(cx + 3, h * 0.6, 4, 3);
+    g.fillStyle = shade(skin, 0.86);
+    g.beginPath(); g.ellipse(cx, h * 0.6, 7, 3, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = shade(skin, 0.62); g.beginPath(); g.arc(cx - 5, h * 0.605, 1.6, 0, 7); g.arc(cx + 5, h * 0.605, 1.6, 0, 7); g.fill();
     // mulut
-    const my = h * 0.69;
-    g.fillStyle = shade(skin, 0.62);
+    const my = h * 0.705;
+    g.fillStyle = look.skin < 3 ? '#b8675a' : shade(skin, 0.62);
     g.beginPath(); g.moveTo(cx - 16, my); g.quadraticCurveTo(cx, my + 6 + look.face, cx + 16, my); g.quadraticCurveTo(cx, my - 2, cx - 16, my); g.fill();
     g.strokeStyle = shade(skin, 0.45); g.lineWidth = 2; g.beginPath(); g.moveTo(cx - 15, my); g.quadraticCurveTo(cx, my + 3, cx + 15, my); g.stroke();
     // jenggot
@@ -227,6 +228,7 @@ export class Human {
     add(J.hips, G.pelvis, shortsMat, 0, 0, 0);
     J.spine = new THREE.Group(); J.spine.position.y = 0.06; J.hips.add(J.spine);
     add(J.spine, G.torso, shirtMat, 0, 0.3, 0);
+    add(J.spine, G.chestTop, sleeveMat, 0, 0.578, 0);
     J.neck = new THREE.Group(); J.neck.position.y = 0.58; J.spine.add(J.neck);
     add(J.neck, G.neck, skin, 0, 0.03, 0);
     J.head = new THREE.Group(); J.head.position.y = 0.16; J.neck.add(J.head);

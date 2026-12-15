@@ -40,3 +40,34 @@ class Font:
             self.gs[name].draw(tp)
             cx += p.x_advance * s + tracking
         return pen.getCommands()
+
+
+from fontTools.misc.transform import Transform
+
+
+def arc_path(font, text, size, cx, cy, radius, center_deg, tracking=0, bottom=False):
+    """Teks melengkung mengikuti lingkaran.
+    bottom=False: teks di busur atas (huruf menghadap keluar).
+    bottom=True : teks di busur bawah, tetap terbaca kiri->kanan (huruf menghadap ke pusat)."""
+    infos, pos = font._shape(text)
+    s = size / font.upem
+    total = font.width(text, size, tracking)
+    pen = SVGPathPen(font.gs, ntos=lambda v: f"{v:.2f}".rstrip("0").rstrip("."))
+    run = 0.0
+    for info, p in zip(infos, pos):
+        adv = p.x_advance * s
+        mid = run + adv / 2 - total / 2
+        if bottom:
+            th = math.radians(center_deg) - mid / radius
+            rot = th - math.pi / 2
+        else:
+            th = math.radians(center_deg) + mid / radius
+            rot = th + math.pi / 2
+        x, y = cx + radius * math.cos(th), cy + radius * math.sin(th)
+        t = Transform().translate(x, y).rotate(rot).translate(-adv / 2, 0).scale(s, -s)
+        font.gs[font.order[info.codepoint]].draw(TransformPen(pen, t))
+        run += adv + tracking
+    return pen.getCommands()
+
+
+import math

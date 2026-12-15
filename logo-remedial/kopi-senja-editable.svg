@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="1000" height="1000" viewBox="0 0 1000 1000">
+  <title>Logo Kopi Senja</title>
+  <defs>
+    <linearGradient id="langit" x1="500" y1="290" x2="500" y2="710" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4A1D2B"/>
+      <stop offset="0.55" stop-color="#B83B2E"/>
+      <stop offset="1" stop-color="#F08A3C"/>
+    </linearGradient>
+    <linearGradient id="mentari" x1="500" y1="455" x2="500" y2="585" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFE08A"/>
+      <stop offset="1" stop-color="#FFB347"/>
+    </linearGradient>
+    <path id="jalur-atas" fill="none" d="M254,500 A246,246 0 0 1 746,500"/>
+    <path id="jalur-bawah" fill="none" d="M214,500 A286,286 0 0 0 786,500"/>
+  </defs>
+
+  <g id="badge" inkscape:groupmode="layer" inkscape:label="badge">
+    <circle id="dasar-badge" cx="500" cy="500" r="330" fill="#2B1810"/>
+    <circle id="cincin-luar" cx="500" cy="500" r="314" fill="none" stroke="#E9B463" stroke-width="5"/>
+    <circle id="cincin-dalam" cx="500" cy="500" r="222" fill="none" stroke="#E9B463" stroke-width="4"/>
+    <path id="bintang-kiri" fill="#E9B463" d="M232,486 Q235.92,496.08 246,500 Q235.92,503.92 232,514 Q228.08,503.92 218,500 Q228.08,496.08 232,486 Z"/>
+    <path id="bintang-kanan" fill="#E9B463" d="M768,486 Q771.92,496.08 782,500 Q771.92,503.92 768,514 Q764.08,503.92 754,500 Q764.08,496.08 768,486 Z"/>
+  </g>
+
+  <g id="logogram" inkscape:groupmode="layer" inkscape:label="logogram">
+    <circle id="langit-senja" cx="500" cy="500" r="210" fill="url(#langit)"/>
+    <g id="pemandangan" transform="translate(0,-22)">
+    <path id="matahari" fill="url(#mentari)" d="M392.43,512 L607.57,512 A130,130 0 0 0 500.00,455 L500.00,455 A130,130 0 0 0 392.43,512 Z M375.99,546 L624.01,546 A130,130 0 0 0 614.80,524 L385.20,524 A130,130 0 0 0 375.99,546 Z M370.76,571 L629.24,571 A130,130 0 0 0 626.95,557 L373.05,557 A130,130 0 0 0 370.76,571 Z M370.00,585 L630.00,585 A130,130 0 0 0 629.90,580 L370.10,580 A130,130 0 0 0 370.00,585 Z"/>
+    <g id="burung" fill="none" stroke="#F6E7CF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M612,382 Q624,370 636,382 Q648,370 660,382"/>
+      <path d="M580,352 Q588,344 596,352 Q604,344 612,352"/>
+    </g>
+    <g id="uap" fill="none" stroke="#F6E7CF" stroke-width="12" stroke-linecap="round">
+      <path d="M462,440 C444,418 480,400 462,372"/>
+      <path d="M500,428 C482,402 518,382 500,348"/>
+      <path d="M538,440 C520,418 556,400 538,372"/>
+    </g>
+    <g id="cangkir">
+      <path id="pegangan" d="M618,606 C676,598 680,672 604,680" fill="none" stroke="#F6E7CF" stroke-width="20" stroke-linecap="round"/>
+      <path id="badan-cangkir" fill="#F6E7CF" d="M372,585 L628,585 C622,664 596,704 546,712 L454,712 C404,704 378,664 372,585 Z"/>
+      <ellipse id="permukaan-kopi" cx="500" cy="590" rx="118" ry="11" fill="#3B2216"/>
+      <rect id="lepek" x="335" y="722" width="330" height="18" rx="9" fill="#F6E7CF"/>
+    </g>
+    </g>
+  </g>
+
+  <g id="logotype" inkscape:groupmode="layer" inkscape:label="logotype">
+    <text font-family="DM Serif Display" font-size="66" letter-spacing="7" fill="#F6E7CF" text-anchor="middle"><textPath href="#jalur-atas" xlink:href="#jalur-atas" startOffset="50%">KOPI SENJA</textPath></text>
+    <text font-family="Poppins" font-weight="600" font-size="32" letter-spacing="11" fill="#E9B463" text-anchor="middle"><textPath href="#jalur-bawah" xlink:href="#jalur-bawah" startOffset="50%">KEDAI KOPI</textPath></text>
+  </g>
+</svg>

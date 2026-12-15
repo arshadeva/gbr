@@ -35,17 +35,20 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleGameRelease assembleStudioRelease --no-daemon
 
       - name: Rename APK
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk GBL27.apk
-          ls -la GBL27.apk
+          cp android/app/build/outputs/apk/game/release/app-game-release.apk GBL27.apk
+          cp android/app/build/outputs/apk/studio/release/app-studio-release.apk GBL27-HairStudio.apk
+          ls -la *.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: GBL27-apk
-          path: GBL27.apk
+          path: |
+            GBL27.apk
+            GBL27-HairStudio.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -56,5 +59,8 @@ jobs:
             GBL27 — game sepak bola 3D. Credit by OSCAR.
             Unduh GBL27.apk lalu pasang di Android (izinkan "sumber tidak dikenal").
             Update berikutnya bisa dipasang menimpa versi lama, data save tetap aman.
-          files: GBL27.apk
+            GBL27-HairStudio.apk = aplikasi pembuat rambut 3D (butuh key lisensi).
+          files: |
+            GBL27.apk
+            GBL27-HairStudio.apk
           prerelease: ${{ github.ref_name != 'main' }}

@@ -7,12 +7,12 @@ import * as C from './comp.js';
 import { Match } from './match/engine.js';
 import { Human, mat } from './match/human.js';
 import { I } from './icons.js';
-import { Player3D, loadPlayerAsset, playerAssetReady } from './match/player3d.js';
+import { Player3D, loadPlayerAsset, playerAssetReady, setPlayerLOD } from './match/player3d.js';
 import { stageShow, stageHide, stageRelease, stageCurrent, setStageQuality } from './stage.js';
 import { makeLobby } from './lobby3d.js';
 import { csContract, csTraining, csArrival, csNego } from './cutscenes.js';
 import * as AU from './audio.js';
-import { TEMPLATES, listUploads, importImage, deleteUpload, srcOf } from './custom.js';
+import { TEMPLATES, listUploads, importImage, deleteUpload, srcOf, listHair3D, importHairFile, deleteHair3D } from './custom.js';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,8 +20,27 @@ const fmtM = (v) => (v >= 1 ? `€${v.toFixed(1)}jt` : `€${Math.round(v * 1000
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ===== Pengaturan default =====
-const DEF = { quality: 2, duration: 6, difficulty: 3, passAssist: 2, autoPress: true, autoSwitch: true, camera: 1, cutscenes: true, commentary: true, balCam: 'pov' };
-const S = () => ({ ...DEF, ...SV.settings() });
+const DEF = { quality: 2, duration: 6, difficulty: 3, passAssist: 2, autoPress: true, autoSwitch: true, camera: 1, cutscenes: true, commentary: true, balCam: 'back' };
+const S = () => { const o = { ...DEF, quality: autoQuality(), ...SV.settings() }; if (o.balCam === 'pov') o.balCam = 'back'; return o; };
+// deteksi HP kentang (GPU PowerVR/Mali lama/Adreno 3xx-5xx, RAM ≤ 3 GB) → grafis Rendah otomatis
+let _autoQ = null;
+function autoQuality() {
+  if (_autoQ != null) return _autoQ;
+  let q = 2, gpu = '';
+  try {
+    const c = document.createElement('canvas'); const gl = c.getContext('webgl');
+    if (gl) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+      const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    }
+  } catch (e) { /* */ }
+  const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
+  if (/PowerVR|Mali-[4T]|Mali-G(31|51|52|57)\b|Adreno \(TM\) ([34]\d\d|50\d|51\d|60\d|61\d)|SwiftShader-low/i.test(gpu) || mem <= 3 || cores <= 4) q = 0;
+  else if (/Mali-G(68|71|72|76)|Adreno \(TM\) (6[1-4]\d)/i.test(gpu) || mem <= 4) q = 1;
+  _autoQ = q; window.__gpu = gpu;
+  return q;
+}
 
 // ===== View helper =====
 let handlers = {};
@@ -48,6 +67,7 @@ function toast(t, ms = 2200) {
 // jalankan cutscene: sembunyikan menu, panggung 3D tampil
 async function cut(fn) {
   if (cleanup) { try { cleanup(); } catch (e) { /* */ } cleanup = null; }
+  releasePreview();
   app.classList.add('hidden');
   try { await fn(); } catch (e) { console.error(e); }
   stageHide();
@@ -87,6 +107,7 @@ function lobbyHero() {
 function home() {
   const s = S();
   setStageQuality(s.quality);
+  setPlayerLOD(s.quality === 0 ? 1 : 2);
   if (!lobby || stageCurrent() !== lobby) {
     lobby = makeLobby({ hero: playerAssetReady() ? lobbyHero() : null });
   }
@@ -100,7 +121,7 @@ function home() {
       <div class="lb-menu">${LOBBY_ITEMS.map(([a, i, t], k) => `<div class="lb-it ${k === lobbySel ? 'on' : ''}" data-act="sel" data-arg="${k}">${I(i)}<span>${t}</span></div>`).join('')}</div>
       <div class="lb-info"><div class="lb-t">${title}</div><div class="lb-d">${desc}</div><button class="lb-go" data-act="enter">${I('play')} Masuk</button></div>
       <div class="lb-by">Credit by <b>OSCAR</b></div></div>`, {
-      sel: (k) => { k = +k; if (k === lobbySel) return enter(); lobbySel = k; draw(); },
+      sel: (k) => { lobbySel = +k; const [, ic, t, d] = LOBBY_ITEMS[lobbySel]; lobby.setMode(t, ic, d); enter(); },
       enter: () => enter(),
       mute: () => { const v = AU.getVolume('music') > 0 ? 0 : 0.55; AU.setVolume('music', v); if (v > 0) AU.playMusic(); draw(); },
       settings: settingsMenu,
@@ -127,14 +148,14 @@ function settingsMenu() {
   const opt = (k, vals, labels) => `<div class="row"><span>${labels[0]}</span><div class="seg">${vals.map((v, i) => `<button class="${s[k] === v ? 'on' : ''}" data-act="set" data-arg="${k}|${JSON.stringify(v)}">${labels[i + 1]}</button>`).join('')}</div></div>`;
   const vol = (k, label) => { const v = AU.getVolume(k); return `<div class="row"><span>${label}</span><div class="seg">${[0, 0.3, 0.6, 1].map((x) => `<button class="${Math.abs(v - x) < 0.06 ? 'on' : ''}" data-act="vol" data-arg="${k}|${x}">${x === 0 ? 'Mati' : Math.round(x * 100) + '%'}</button>`).join('')}</div></div>`; };
   view(`${header('Pengaturan', true)}<div class="panel">
-    ${opt('quality', [0, 1, 2], ['Grafis', 'Rendah', 'Sedang (720p)', 'Tinggi HD (1080p)'])}
+    ${opt('quality', [0, 1, 2], ['Grafis', 'Ringan (HP kentang)', 'Sedang (720p)', 'Tinggi HD (1080p)'])}
     ${opt('duration', [3, 6, 10, 15], ['Durasi laga', '3 mnt', '6 mnt', '10 mnt', '15 mnt'])}
     ${opt('difficulty', [1, 2, 3, 4, 5], ['Kesulitan', 'Pemula', 'Amatir', 'Pro', 'Top', 'Legenda'])}
     ${opt('passAssist', [0, 1, 2], ['Bantuan oper', 'Manual', 'Sedang', 'Penuh (auto-aim)'])}
     ${opt('autoPress', [true, false], ['Auto pressing', 'ON', 'OFF'])}
     ${opt('autoSwitch', [true, false], ['Ganti pemain otomatis', 'ON', 'OFF'])}
     ${opt('camera', [0, 1, 2], ['Kamera', 'Dekat', 'Normal', 'Lebar'])}
-    ${opt('balCam', ['pov', 'back', 'normal'], ['Kamera Become a Legend', 'POV (mata pemain)', 'Belakang pemain', 'Normal'])}
+    ${opt('balCam', ['back', 'far', 'normal'], ['Kamera Become a Legend', 'Belakang pemain (dekat)', 'Belakang pemain (jauh)', 'Normal (TV)'])}
     ${opt('cutscenes', [true, false], ['Cutscene (kontrak, latihan, kedatangan)', 'ON', 'OFF'])}
     ${opt('commentary', [true, false], ['Komentator', 'ON', 'OFF'])}
     ${vol('music', 'Volume musik lobi')}${vol('voice', 'Volume komentator')}
@@ -252,7 +273,7 @@ function preMatch(cfg, back) {
 
 function playMatch(mcfg) {
   if (cleanup) { try { cleanup(); } catch (e) { /* */ } cleanup = null; }
-  AU.stopMusic(); stageRelease(); lobby = null;
+  AU.stopMusic(); stageRelease(); releasePreview(); lobby = null;
   app.innerHTML = ''; app.classList.add('hidden');
   const holder = document.getElementById('game');
   holder.classList.remove('hidden');
@@ -566,12 +587,18 @@ function marketView(save, filter = { pos: 'ALL', q: '', page: 0 }) {
 }
 
 // ===================== BECOME A LEGEND =====================
-let preview = null;
+let preview = null, pvR = null;
+function releasePreview() { stopPreview(); if (pvR) { pvR.dispose(); pvR.forceContextLoss(); pvR = null; } }
 function startPreview(el, look, height, kit) {
   stopPreview();
-  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  // SATU renderer pratinjau dipakai ulang (dulu dibuat baru tiap gambar ulang → konteks WebGL habis → cutscene putih)
+  if (!pvR || pvR.getContext().isContextLost()) {
+    pvR = new THREE.WebGLRenderer({ antialias: S().quality >= 1, alpha: true });
+    pvR.outputColorSpace = THREE.SRGBColorSpace;
+  }
+  const r = pvR;
   const w = el.clientWidth || 260, h = el.clientHeight || 320;
-  r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(w, h); r.outputColorSpace = THREE.SRGBColorSpace;
+  r.setPixelRatio(Math.min(S().quality >= 2 ? 2 : 1, window.devicePixelRatio || 1)); r.setSize(w, h);
   el.appendChild(r.domElement);
   const sc = new THREE.Scene();
   sc.add(new THREE.HemisphereLight(0xffffff, 0x445544, 1.3));
@@ -595,7 +622,7 @@ function startPreview(el, look, height, kit) {
     if (preview.full) { cam.position.set(0, 1.0, 4.6); cam.lookAt(0, 0.95, 0); }
     r.render(sc, cam);
   };
-  preview = { stop: () => { run = false; r.dispose(); r.domElement.remove(); }, full: false, talk: false, spin: false };
+  preview = { stop: () => { run = false; sc.traverse((o) => { if (o.geometry && !o.geometry.__shared) o.geometry.dispose(); }); r.domElement.remove(); }, full: false, talk: false, spin: false };
   requestAnimationFrame(loop);
 }
 function stopPreview() { if (preview) { preview.stop(); preview = null; } }
@@ -603,28 +630,30 @@ function stopPreview() { if (preview) { preview.stop(); preview = null; } }
 // ----- Studio Wajah: pilih/unggah wajah, rambut, kulit (format seperti template) -----
 const KIND_INFO = {
   face: ['Wajah', 'Foto wajah lurus ke depan (persegi). Mata ±31% dari atas, mulut ±71% dari atas — seperti template.'],
-  hair: ['Rambut', 'PNG transparan persegi: kiri-atas = tampak ATAS, kanan-atas = tampak SAMPING, kiri-bawah = tampak DEPAN.'],
+  hair: ['Rambut 3D', 'Rambut 3D bergerak saat lari. Pilih preset atau upload file .gblhair buatan aplikasi GBL27 Hair Studio.'],
   skin: ['Kulit / Tato', 'Gambar 2:1. Strip tengah (bahu di atas → pergelangan di bawah) dipakai untuk lengan & tato.'],
 };
-const LOOK_KEY = { face: 'faceImg', hair: 'hairImg', skin: 'skinImg' };
+const LOOK_KEY = { face: 'faceImg', hair: 'hair3d', skin: 'skinImg' };
 function faceStudio(target, back) {
   // target: { look, height, kit, onSave(look) } — null = hanya kelola koleksi
   const look = target ? { ...target.look } : { skin: 2, hair: 1, hairColor: 0, beard: 0, face: 0 };
   let tab = 'face';
   const draw = () => {
-    const opts = [['', null, 'Bawaan'], ...TEMPLATES[tab].map(([k, u, n]) => [k, u, n]), ...listUploads(tab)];
+    const opts = tab === 'hair' ? [['', null, 'Bawaan'], ...listHair3D().map(([k, n, au]) => [k, null, n + (au ? ' · ' + au : '')])] : [['', null, 'Bawaan'], ...TEMPLATES[tab].map(([k, u, n]) => [k, u, n]), ...listUploads(tab)];
     const cur = look[LOOK_KEY[tab]] || '';
     view(`${header(target ? 'Penampilan Pemain' : 'Studio Wajah', true)}<div class="creator"><div class="pv" id="pv"></div><div class="form">
       <div class="seg">${Object.keys(KIND_INFO).map((k) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-arg="${k}">${KIND_INFO[k][0]}</button>`).join('')}</div>
       <p class="hint">${KIND_INFO[tab][1]}</p>
-      <div class="thumbs">${opts.map(([k, u, n]) => `<div class="th ${cur === k ? 'on' : ''}" data-act="pick" data-arg="${k}">${u ? `<img src="${u}" alt="">` : `<div class="th0">${I('face')}</div>`}<span>${esc(n)}</span>${k.startsWith('u:') ? `<button class="thx" data-act="delup" data-arg="${k}">${I('trash')}</button>` : ''}</div>`).join('')}
-        <label class="th up">${I('upload')}<span>Upload</span><input type="file" id="upf" accept="image/*"></label></div>
+      <div class="thumbs">${opts.map(([k, u, n]) => `<div class="th ${cur === k ? 'on' : ''}" data-act="pick" data-arg="${k}">${u ? `<img src="${u}" alt="">` : `<div class="th0">${I(tab === 'hair' ? 'scout' : 'face')}</div>`}<span>${esc(n)}</span>${k.startsWith('u:') || k.startsWith('h3:') ? `<button class="thx" data-act="delup" data-arg="${k}">${I('trash')}</button>` : ''}</div>`).join('')}
+        <label class="th up">${I('upload')}<span>${tab === 'hair' ? 'Upload .gblhair' : 'Upload'}</span><input type="file" id="upf" accept="${tab === 'hair' ? '*/*' : 'image/*'}"></label></div>
+      ${tab === 'hair' ? `<label>Warna rambut (untuk preset)</label><div class="seg wrap">${HAIR_COLORS.map((c, i) => `<button class="sw ${(look.hairColor ?? 0) === i ? 'on' : ''}" style="background:${c}" data-act="hcol" data-arg="${i}"></button>`).join('')}</div>` : ''}
       <div class="two"><button data-act="talk">${I('play')} Tes Bicara</button><button data-act="view">${I('camera')} Wajah/Badan</button></div>
       ${target ? `<button class="big" data-act="save">${I('save')} SIMPAN PENAMPILAN</button>` : ''}</div></div>`, {
       back: () => { stopPreview(); back(); },
       tab: (k) => { tab = k; draw(); },
       pick: (k) => { look[LOOK_KEY[tab]] = k || undefined; draw(); },
-      delup: (k) => { if (!confirm('Hapus gambar ini?')) return; deleteUpload(k); if (look[LOOK_KEY[tab]] === k) look[LOOK_KEY[tab]] = undefined; draw(); },
+      hcol: (i) => { look.hairColor = +i; draw(); },
+      delup: (k) => { if (!confirm('Hapus item ini?')) return; if (k.startsWith('h3:')) deleteHair3D(k); else deleteUpload(k); if (look[LOOK_KEY[tab]] === k) look[LOOK_KEY[tab]] = undefined; draw(); },
       talk: () => { if (preview) { preview.talk = !preview.talk; } },
       view: () => { if (preview) preview.full = !preview.full; },
       save: () => { stopPreview(); target.onSave(look); },
@@ -633,7 +662,7 @@ function faceStudio(target, back) {
     cleanup = stopPreview;
     document.getElementById('upf').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      try { const k = await importImage(f, tab); look[LOOK_KEY[tab]] = k; toast('Gambar terpasang'); } catch (er) { alert(er.message); }
+      try { const k = tab === 'hair' ? await importHairFile(f) : await importImage(f, tab); look[LOOK_KEY[tab]] = k; toast(tab === 'hair' ? 'Rambut 3D terpasang' : 'Gambar terpasang'); } catch (er) { alert(er.message); }
       draw();
     };
   };
@@ -1044,7 +1073,7 @@ function editPlayer(pid, teamId) {
     <p class="hint">Transfer pemain ke klub lain (untuk menyesuaikan bursa transfer terbaru):</p><button class="big alt" data-act="move">Pindahkan ke Klub Lain</button>
     <button class="big alt" data-act="face">${I('face')} Wajah / Rambut / Kulit</button></div>`, {
     back: () => editTeam(teamId),
-    face: () => { const t = getTeam(p.team); faceStudio({ look: p.look || {}, height: p.height || 180, pool: p.pool, kit: { c1: t.c1, c2: t.c2, pat: t.pat }, onSave: (lk) => { E.looks = E.looks || {}; E.looks[pid] = { faceImg: lk.faceImg, hairImg: lk.hairImg, skinImg: lk.skinImg }; SV.persist(); buildDB(E); toast('Wajah pemain disimpan'); editPlayer(pid, teamId); } }, () => editPlayer(pid, teamId)); },
+    face: () => { const t = getTeam(p.team); faceStudio({ look: p.look || {}, height: p.height || 180, pool: p.pool, kit: { c1: t.c1, c2: t.c2, pat: t.pat }, onSave: (lk) => { E.looks = E.looks || {}; E.looks[pid] = { faceImg: lk.faceImg, hair3d: lk.hair3d, hairColor: lk.hairColor, skinImg: lk.skinImg }; SV.persist(); buildDB(E); toast('Wajah pemain disimpan'); editPlayer(pid, teamId); } }, () => editPlayer(pid, teamId)); },
     save: () => { const v = document.getElementById('pn').value.trim(); if (!v) return; E.playerNames[pid] = v; SV.persist(); buildDB(E); toast('Tersimpan'); editTeam(teamId); },
     move: () => teamPicker('Pindah ke...', (nt) => { if (nt.startsWith('NAT_')) return toast('Pilih klub'); E.transfers[pid] = nt; SV.persist(); buildDB(E); C.clearStrCache(); toast(`${p.name} pindah ke ${teamName(nt)}`); editTeam(teamId); }, () => editPlayer(pid, teamId), { nations: false }),
   });
@@ -1081,6 +1110,7 @@ function doImport(text) {
 function loadingScreen() {
   const tips = ['Tekan PASS dekat rekan: bola otomatis diarahkan.', 'Become a Legend dimulai dari umur 17 di kasta ketiga.', 'Upload wajahmu sendiri di Studio Wajah.', 'Wasit bisa cek VAR beberapa detik sebelum keputusan.', 'Performa buruk? Kepercayaan pelatih turun, kamu bisa dijual.', 'Babak kedua biasanya punya tambahan waktu lebih banyak.'];
   app.classList.remove('onstage');
+  setTimeout(() => AU.say('opening', true), 300);
   app.innerHTML = `<div class="loading"><div class="ld-pitch"></div><div class="logo">GBL<span>27</span></div>
     <div class="ld-ball">${I('ball')}</div><div class="ld-bar"><i id="ldb"></i></div><div class="ld-txt" id="ldt">Memuat model pemain 3D… 0%</div>
     <div class="ld-tip" id="ldtip">${tips[0]}</div><div class="credit">Credit by OSCAR</div></div>`;
@@ -1096,15 +1126,29 @@ function loadingScreen() {
     if (target < 1 || shown < 0.995) requestAnimationFrame(bar);
   };
   requestAnimationFrame(bar);
+  // ketukan diterima kapan saja (juga sebelum selesai memuat) — langsung masuk begitu siap
+  let ready = false, tapped = false, gone = false;
+  const go = () => {
+    if (gone) return; gone = true;
+    document.removeEventListener('pointerdown', onTap, true); document.removeEventListener('touchstart', onTap, true); document.removeEventListener('keydown', onTap, true);
+    clearInterval(tipT);
+    home();
+  };
+  const onTap = () => {
+    AU.unlock(); AU.preloadVoices();
+    tapped = true;
+    const t = document.getElementById('ldt');
+    if (ready) go(); else if (t) t.textContent = 'Sebentar, menyiapkan game…';
+  };
+  document.addEventListener('pointerdown', onTap, true); document.addEventListener('touchstart', onTap, { capture: true, passive: true }); document.addEventListener('keydown', onTap, true);
   const done = () => {
     target = 1;
     setTimeout(() => {
-      clearInterval(tipT);
-      const t = document.getElementById('ldt'); if (!t) return;
-      t.textContent = 'KETUK UNTUK MULAI'; t.classList.add('tap');
-      const go = () => { app.removeEventListener('click', go); AU.unlock(); AU.preloadVoices(); home(); };
-      app.addEventListener('click', go);
-    }, 450);
+      ready = true;
+      const t = document.getElementById('ldt');
+      if (tapped) return go();
+      if (t) { t.textContent = 'KETUK DI MANA SAJA UNTUK MULAI'; t.classList.add('tap'); }
+    }, 350);
   };
   loadPlayerAsset((f) => { target = Math.max(target, 0.05 + f * 0.85); })
     .then(() => { target = 0.94; return new Promise((r) => setTimeout(r, 250)); })

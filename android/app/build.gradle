@@ -19,6 +19,23 @@ android {
             keyPassword 'gbl27oscar'
         }
     }
+    buildFeatures { buildConfig true }
+    // dua aplikasi dari satu kode: game & Hair Studio (pembuat rambut 3D berlisensi)
+    flavorDimensions 'app'
+    productFlavors {
+        game {
+            dimension 'app'
+            applicationId 'com.oscar.gbl27'
+            resValue 'string', 'app_name', 'GBL27'
+            buildConfigField 'String', 'START_PAGE', '"index.html"'
+        }
+        studio {
+            dimension 'app'
+            applicationId 'com.oscar.gbl27.hairstudio'
+            resValue 'string', 'app_name', 'GBL27 Hair Studio'
+            buildConfigField 'String', 'START_PAGE', '"studio.html"'
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false

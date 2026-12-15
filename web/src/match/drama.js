@@ -293,6 +293,8 @@ export function installDrama(Match) {
 
   // ---------- kamera Become a Legend: POV mata pemain / belakang pemain ----------
   M.setupPOV = function (mode) {
+    // kamera BAL selalu di belakang pemain (bukan dari mata). 'pov' lama = belakang dekat.
+    mode = mode === 'far' ? 'far' : 'back';
     this.pov = { mode, yaw: this.balEnt.team.dir > 0 ? Math.PI / 2 : -Math.PI / 2, look: new V3(), pos: new V3(), init: false };
     const inp = this.input, od = inp.dir.bind(inp);
     inp.dir = () => {
@@ -312,7 +314,7 @@ export function installDrama(Match) {
     if (P) {
       P.active = !!live;
       if (e.h.root.visible !== !(live && P.mode === 'pov')) e.h.root.visible = !(live && P.mode === 'pov');
-      const fov = live && P.mode === 'pov' ? 68 : 36, near = live && P.mode === 'pov' ? 0.08 : 0.5;
+      const fov = live ? (P.mode === 'far' ? 48 : 58) : 36, near = live ? 0.2 : 0.5;
       if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.near = near; this.camera.updateProjectionMatrix(); }
     }
     if (!live) return false;
@@ -336,8 +338,10 @@ export function installDrama(Match) {
       look = pos.clone().addScaledVector(f, 12); look.y = 0.6;
       const bl = b.pos.clone(); if (bl.distanceTo(e.pos) < 30) look.lerp(bl, 0.35);
     } else {
-      pos = e.pos.clone().addScaledVector(f, -5.2).add(new V3(0, 2.7, 0));
-      look = e.pos.clone().addScaledVector(f, 6).add(new V3(0, 0.8, 0));
+      const far = P.mode === 'far';
+      pos = e.pos.clone().addScaledVector(f, far ? -6.5 : -3.9).add(new V3(0, (far ? 3.3 : 2.15) * sc, 0));
+      look = e.pos.clone().addScaledVector(f, far ? 7 : 5).add(new V3(0, 0.9, 0));
+      const bl = b.pos.clone(); if (bl.distanceTo(e.pos) < 25) look.lerp(bl, 0.25);
     }
     if (!P.init) { P.pos.copy(pos); P.look.copy(look); P.init = true; }
     P.pos.lerp(pos, 1 - Math.exp(-dt * (P.mode === 'pov' ? 18 : 5)));

@@ -59,12 +59,12 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("*/*");
-                try { startActivityForResult(Intent.createChooser(i, "Pilih file backup GBL27"), PICK); }
+                try { startActivityForResult(Intent.createChooser(i, "Pilih file GBL27"), PICK); }
                 catch (Exception e) { fileCb = null; return false; }
                 return true;
             }
         });
-        web.loadUrl("file:///android_asset/www/index.html");
+        web.loadUrl("file:///android_asset/www/" + BuildConfig.START_PAGE);
     }
 
     @Override
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
                 ContentResolver cr = getContentResolver();
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Downloads.DISPLAY_NAME, name);
-                v.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                v.put(MediaStore.Downloads.MIME_TYPE, name.endsWith(".json") ? "application/json" : "application/octet-stream");
                 v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/GBL27");
                 Uri u = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 if (u == null) throw new Exception("gagal");

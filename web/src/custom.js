@@ -6,10 +6,56 @@
 //  - KULIT : gambar 2:1. Kiri = badan, strip tengah (41.5%–59.5%) = lengan dari bahu (atas) ke pergelangan (bawah,
 //            tempat tato), kanan = kepala.
 import * as THREE from 'three';
+import { checkKey } from './license.js';
+import { normParams, HAIR_PRESETS, presetParams } from './hair3d.js';
+
+// ===== rambut 3D: preset bawaan ('hp:<id>') + file .gblhair dari GBL27 Hair Studio ('h3:<id>') =====
+const HPRE = 'gbl27_hair3d_';
+export function listHair3D() {
+  const out = Object.keys(HAIR_PRESETS).map((id) => ['hp:' + id, HAIR_PRESETS[id].name, null]);
+  try { for (const e of JSON.parse(localStorage.getItem(HPRE + 'index') || '[]')) out.push(['h3:' + e.id, e.name, e.author]); } catch (e) { /* */ }
+  return out;
+}
+const h3Cache = new Map();
+export function hair3DParams(key, colors) {
+  if (!key) return null;
+  if (key.startsWith('hp:')) return presetParams(key.slice(3), colors && colors[0], colors && colors[1]);
+  if (h3Cache.has(key)) return h3Cache.get(key);
+  let p = null;
+  try { const d = JSON.parse(localStorage.getItem(HPRE + key.slice(3)) || 'null'); if (d) p = normParams(d); } catch (e) { /* */ }
+  h3Cache.set(key, p);
+  return p;
+}
+export function deleteHair3D(key) {
+  if (!key.startsWith('h3:')) return;
+  const id = key.slice(3);
+  localStorage.removeItem(HPRE + id);
+  const idx = JSON.parse(localStorage.getItem(HPRE + 'index') || '[]').filter((e) => e.id !== id);
+  localStorage.setItem(HPRE + 'index', JSON.stringify(idx));
+  h3Cache.delete(key);
+}
+// teks file .gblhair → simpan (hanya file dari Hair Studio berlisensi) → 'h3:<id>'
+export function importHairText(text) {
+  let d;
+  try { d = JSON.parse(text); } catch (e) { throw new Error('Bukan file rambut GBL27 (.gblhair)'); }
+  if (!d || d.format !== 'gblhair' || !d.params) throw new Error('Bukan file rambut GBL27 (.gblhair)');
+  const lic = checkKey(d.lic);
+  if (!lic.ok) throw new Error('File rambut tidak resmi: ' + lic.err + '. Buat lewat aplikasi GBL27 Hair Studio berlisensi.');
+  const p = normParams(d.params);
+  const id = 'h' + Date.now().toString(36);
+  localStorage.setItem(HPRE + id, JSON.stringify(p));
+  const idx = JSON.parse(localStorage.getItem(HPRE + 'index') || '[]');
+  idx.push({ id, name: p.name, author: lic.name });
+  localStorage.setItem(HPRE + 'index', JSON.stringify(idx));
+  return 'h3:' + id;
+}
+export function importHairFile(file) {
+  return new Promise((res, rej) => { const rd = new FileReader(); rd.onerror = () => rej(new Error('Gagal membaca file')); rd.onload = () => { try { res(importHairText(rd.result)); } catch (e) { rej(e); } }; rd.readAsText(file); });
+}
 
 export const TEMPLATES = {
   face: [['tpl:face1', 'tpl/face1.jpg', 'Wajah 1'], ['tpl:face2', 'tpl/face2.jpg', 'Wajah 2'], ['tpl:face3', 'tpl/face3.jpg', 'Wajah 3'], ['tpl:face4', 'tpl/face4.jpg', 'Wajah 4']],
-  hair: [['tpl:hair1', 'tpl/hair1.webp', 'Rambut 1']],
+  hair: [],
   skin: [['tpl:skin1', 'tpl/skin1.jpg', 'Kulit Tato 1']],
 };
 const PREFIX = 'gbl27_img_';

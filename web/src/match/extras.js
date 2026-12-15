@@ -23,7 +23,7 @@ export function installExtras(Match, Ent) {
   // ---------------- wasit & hakim garis ----------------
   M.setupOfficials = function () {
     this.officials = [];
-    if (!playerAssetReady() || this.q < 1) return;
+    if (!playerAssetReady()) return;
     const kit = { c1: '#151515', c2: '#ffd400', pat: 'n', sleeve: '#151515', shorts: '#151515', socks: '#151515', numColor: '#ffd400' };
     const mk = (role, i) => {
       const p = { name: '', num: '', height: 178 + i * 3, pool: 'EUR', id: 'off_' + role, look: { skin: [1, 2, 3][i], hair: [5, 1, 0][i], hairColor: 0, beard: i === 1 ? 1 : 0, face: i } };
@@ -285,7 +285,7 @@ export function installExtras(Match, Ent) {
   M.endWalkout = function () {
     if (this.phase !== 'walkout') return;
     for (const e of [...this.all, ...(this.officials || [])]) { e.wo = null; e.vel.set(0, 0, 0); if (e.h) e.h.action = null; }
-    if (this.officials) { this.ref.pos.set(-6, 0, 9); this.linA.pos.set(10, 0, -PITCH.HW - 0.7); this.linB.pos.set(-10, 0, PITCH.HW + 0.7); }
+    if (this.ref) { this.ref.pos.set(-6, 0, 9); this.linA.pos.set(10, 0, -PITCH.HW - 0.7); this.linB.pos.set(-10, 0, PITCH.HW + 0.7); }
     this.input.el.style.visibility = '';
     const sk = this.$('.wskip'); if (sk) sk.classList.add('hidden');
     this.fade = 1;

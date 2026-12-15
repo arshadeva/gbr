@@ -4,7 +4,38 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SKIN_TONES, HAIR_COLORS } from '../names.js';
-import { customTex, onTexReady } from '../custom.js';
+import { customTex, onTexReady, hair3DParams } from '../custom.js';
+import { attachHair, initHeadShape, STYLE_TO_PRESET, normParams } from '../hair3d.js';
+import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js';
+
+// ===== LOD: mesh disederhanakan untuk HP kentang (0 = ringan, 1 = sedang, 2 = penuh) =====
+let LOD = 2;
+export function setPlayerLOD(l) { LOD = l; }
+const LOD_RATIO = {
+  0: { body: 0.16, shirt: 0.35, sleeves: 0.45, shorts: 0.4, socks: 0.35, boots: 0.12, eyes: 0.4, hair: 0.45 },
+  1: { body: 0.38, shirt: 0.65, sleeves: 0.7, shorts: 0.7, socks: 0.6, boots: 0.3, eyes: 0.7, hair: 0.75 },
+};
+const lodCache = new Map();
+let simpReady = false;
+MeshoptSimplifier.ready.then(() => { simpReady = true; }, () => {});
+function lodIndex(src, level) {
+  const g = src.geometry;
+  if (level >= 2 || !simpReady || !g.index) return g.index;
+  const k = src.name + '|' + level;
+  if (lodCache.has(k)) return lodCache.get(k);
+  let out = g.index;
+  try {
+    const R = LOD_RATIO[level];
+    const ratio = R[src.name.startsWith('hair_') ? 'hair' : src.name] ?? 0.5;
+    const idx = new Uint32Array(g.index.array);
+    const pos = g.attributes.position.array;
+    const target = Math.max(36, Math.floor((idx.length / 3) * ratio) * 3);
+    const [res] = MeshoptSimplifier.simplify(idx, pos instanceof Float32Array ? pos : new Float32Array(pos), 3, target, level === 0 ? 0.06 : 0.03);
+    if (res.length >= 36) out = new THREE.BufferAttribute(res.length < 65536 * 3 && pos.length / 3 < 65536 ? new Uint16Array(res) : res, 1);
+  } catch (e) { console.warn('lod', e); }
+  lodCache.set(k, out);
+  return out;
+}
 
 let ASSET = null;
 let loading = null;
@@ -269,13 +300,13 @@ const HAIR_MESH = { 0: null, 1: 'hair_short', 2: 'hair_medium', 3: 'hair_afro', 
 
 // ===== geometri per pemain (morph dipanggang di CPU, atribut lain dipakai bersama) =====
 const geoCache = new Map();
-function bakedGeo(src, w, key) {
-  const k = src.name + key;
+function bakedGeo(src, w, key, level = 2) {
+  const k = src.name + key + '|' + level;
   if (geoCache.has(k)) return geoCache.get(k);
   const g0 = src.geometry;
   const g = new THREE.BufferGeometry();
   for (const a in g0.attributes) if (a !== 'position') g.setAttribute(a, g0.attributes[a]);
-  g.setIndex(g0.index);
+  g.setIndex(lodIndex(src, level));
   const base = g0.attributes.position.array;
   const pos = new Float32Array(base);
   const ma = g0.morphAttributes.position || [];
@@ -283,6 +314,14 @@ function bakedGeo(src, w, key) {
     const wt = w[m]; if (!wt) continue;
     const d = ma[m].array;
     for (let i = 0; i < pos.length; i++) pos[i] += d[i] * wt;
+  }
+  // dada/perut jangan terlalu membusung: ratakan sedikit bagian depan torso
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+    if (z <= 0.02 || y < 0.98 || y > 1.5 || Math.abs(x) > 0.2) continue;
+    const wy = Math.min(1, (y - 0.98) / 0.1, (1.5 - y) / 0.08), wx = Math.min(1, (0.2 - Math.abs(x)) / 0.06);
+    const k = 0.3 * Math.max(0, wy) * Math.max(0, wx);
+    pos[i + 2] = z - (z - 0.02) * k;
   }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('pos0', g0.attributes.position);
@@ -302,11 +341,12 @@ function morphWeights(p) {
   let asi = ASIAN.includes(p.pool) ? 0.75 + h * 0.25 : 0;
   let cau = Math.max(0, 1 - afr - asi);
   // urutan morph: afr, asi, cau, muscle, slim
-  return [afr - 1 / 3, asi - 1 / 3, cau - 1 / 3, ((L.face || 0) % 2) * 0.6 + h * 0.4, ((L.face || 0) >> 1) * 0.5 + (1 - h) * 0.3];
+  return [afr - 1 / 3, asi - 1 / 3, cau - 1 / 3, ((L.face || 0) % 2) * 0.3 + h * 0.2, ((L.face || 0) >> 1) * 0.5 + (1 - h) * 0.3 + 0.15];
 }
 
 // ===== animasi =====
 const LOCO = [['idle', 0], ['walk', 1.5], ['jog', 3.7], ['run', 5.6], ['sprint', 7.6]];
+const POSTURE = [];
 const lerpK = (cur, tgt, k, dt) => cur + (tgt - cur) * (1 - Math.exp(-k * dt));
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
@@ -347,7 +387,11 @@ export class Player3D {
       eyes: eyeMat(look),
       hair: hairMat(look),
     };
-    const hairName = look.hairImg && !HAIR_MESH[look.hair] ? 'hair_short' : (HAIR_MESH[look.hair] ?? 'hair_short');
+    // rambut 3D prosedural (bergoyang) — preset dari gaya lama atau file .gblhair
+    const hc = HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[0];
+    const tip = '#' + new THREE.Color(hc).lerp(new THREE.Color('#c8a070'), 0.12).getHexString();
+    const h3 = look.hairParams ? normParams(look.hairParams) : look.hair3d ? hair3DParams(look.hair3d, [hc, tip]) : (STYLE_TO_PRESET[look.hair ?? 1] ? hair3DParams('hp:' + STYLE_TO_PRESET[look.hair ?? 1], [hc, tip]) : null);
+    const hairName = h3 ? '__none__' : look.hairImg && !HAIR_MESH[look.hair] ? 'hair_short' : (HAIR_MESH[look.hair] ?? '__none__');
     this.meshes = [];
     this.bones = {};
     const remove = [];
@@ -356,13 +400,18 @@ export class Player3D {
       if (!o.isSkinnedMesh) return;
       if (o.name.startsWith('hair_') && o.name !== hairName) { remove.push(o); return; }
       const srcMesh = A.parts[o.name];
-      o.geometry = bakedGeo(srcMesh, w, wkey);
+      o.geometry = bakedGeo(srcMesh, w, wkey, opts.lod ?? LOD);
       o.morphTargetInfluences = undefined; o.morphTargetDictionary = undefined;
       o.material = o.name.startsWith('hair_') ? mats.hair : mats[o.name] || mats.body;
       o.frustumCulled = true;
       this.meshes.push(o);
     });
     for (const o of remove) o.parent.remove(o);
+    this.hair = null;
+    if (h3 && this.bones.head) {
+      const body = this.meshes.find((o) => o.name === 'body');
+      if (body) { initHeadShape(A.parts.body.geometry); this.hair = attachHair(h3, this.bones.head, body, opts.lod ?? LOD, A.parts.body.geometry); }
+    }
     if (opts.blob) {
       if (!blobGeo) { blobGeo = new THREE.CircleGeometry(0.42, 20); blobGeo.rotateX(-Math.PI / 2); }
       const b = new THREE.Mesh(blobGeo, opts.blob); b.position.y = 0.012; b.renderOrder = 1; this.root.add(b); this.blob = b;
@@ -411,6 +460,15 @@ export class Player3D {
 
   // bicara: rahang bergerak selama sec detik (perlu opts.talk)
   talk(sec) { this.talkUntil = this.clock + sec; }
+  // ganti rambut 3D (Hair Studio / pratinjau)
+  setHair(P, lod) {
+    if (this.hair) { this.hair.mesh.parent.remove(this.hair.mesh); this.hair.mat.dispose(); this.hair = null; }
+    for (const m of this.meshes) if (m.name.startsWith('hair_')) m.visible = false;
+    const body = this.meshes.find((o) => o.name === 'body');
+    if (!P || !body || !this.bones.head) return;
+    initHeadShape(ASSET.parts.body.geometry);
+    this.hair = attachHair(normParams(P), this.bones.head, body, lod ?? 2, ASSET.parts.body.geometry);
+  }
   setPose(name) { if (name) this.poseName = name; this.pose = name; }
 
   setShadow(on) { for (const m of this.meshes) m.castShadow = on; }
@@ -513,6 +571,8 @@ export class Player3D {
     }
     this.gkIdle.setEffectiveWeight(this.gkW * locoScale);
     this.gkIdle.time = this.idleT % this.gkIdle.getClip().duration;
+    if (!this._rest) { this._rest = []; for (const n of ['spine05', 'spine04', 'spine03', 'spine02', 'spine01', 'neck01', 'head']) if (this.bones[n]) this._rest.push([this.bones[n], this.bones[n].quaternion.clone()]); }
+    for (const [bn, q] of this._rest) bn.quaternion.copy(q);
     this.mixer.update(dt);
 
     // --- condong badan (belok & akselerasi)
@@ -525,6 +585,7 @@ export class Player3D {
 
     // --- overlay prosedural untuk aksi tanpa mocap
     this.procedural(dt);
+    if (this.hair) this.hair.update(dt, wind);
   }
 
   rot(bone, x, y, z, w) {
@@ -534,6 +595,8 @@ export class Player3D {
   }
 
   procedural(dt) {
+    // koreksi postur mocap: badan tidak melengkung ke belakang / dada tidak membusung, dagu tidak mendongak
+    for (const [b, x] of POSTURE) this.rot(b, x, 0, 0, 1);
     this.poseW = lerpK(this.poseW, this.pose ? 1 : 0, 6, dt);
     const a = this.action;
     if (!a || this.one) { this.model.position.set(0, 0, 0); this.model.rotation.set(0, 0, 0); }

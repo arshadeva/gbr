@@ -1,7 +1,7 @@
 // Mesin pertandingan GBL27
 import * as THREE from 'three';
 import { Human, mat, shade } from './human.js';
-import { Player3D, playerAssetReady } from './player3d.js';
+import { Player3D, playerAssetReady, setPlayerLOD } from './player3d.js';
 import { installDrama } from './drama.js';
 import { I, cardIcon } from '../icons.js';
 import { Stadium, PITCH } from './stadium.js';
@@ -47,6 +47,7 @@ export class Match {
     this.settings = cfg.settings;
     this.q = cfg.settings.quality ?? 2;
     mat.hq = this.q >= 2;
+    setPlayerLOD(this.q);
     this.wind = new V3(rnd(3), 0, rnd(3)); this.windT = new V3().copy(this.wind);
     this.night = Math.random() < 0.5;
     this.setupRenderer();
@@ -77,8 +78,8 @@ export class Match {
   // ===================== SETUP =====================
   setupRenderer() {
     const r = new THREE.WebGLRenderer({ antialias: this.q >= 1, powerPreference: 'high-performance' });
-    const target = [540, 720, 1080][this.q] || 1080;
-    const pr = Math.min(window.devicePixelRatio || 1, Math.max(1, target / Math.min(window.innerHeight, window.innerWidth)));
+    const target = [380, 720, 1080][this.q] || 1080;
+    const pr = Math.min(window.devicePixelRatio || 1, Math.max(this.q === 0 ? 0.8 : 1, target / Math.min(window.innerHeight, window.innerWidth)));
     r.setPixelRatio(pr);
     r.setSize(window.innerWidth, window.innerHeight);
     r.shadowMap.enabled = this.q >= 1;
@@ -534,8 +535,19 @@ export class Match {
       this.acc = (this.acc || 0) + dt;
       const step = 1 / 60;
       let n = 0;
-      while (this.acc >= step && n < 6) { this.update(step); this.acc -= step; n++; }
-      this.updateVisuals(dt);
+      const maxN = this.q === 0 ? 4 : 6;
+      while (this.acc >= step && n < maxN) { this.update(step); this.acc -= step; n++; }
+      if (n >= maxN) this.acc = 0;
+      // HP ringan: gambar maksimal 30 fps (fisika tetap 60 Hz)
+      this.visAcc = (this.visAcc || 0) + dt;
+      if (this.q > 0 || this.visAcc >= 1 / 32) {
+        this.updateVisuals(Math.min(0.1, this.visAcc)); this.visAcc = 0;
+        this.input.endFrame();
+        this.renderer.render(this.scene, this.camera);
+        return;
+      }
+      this.input.endFrame();
+      return;
     }
     this.input.endFrame();
     this.renderer.render(this.scene, this.camera);
@@ -1425,6 +1437,7 @@ export class Match {
     window.removeEventListener('resize', this.onResize);
     this.input.destroy();
     this.renderer.dispose();
+    try { this.renderer.forceContextLoss(); } catch (e) { /* */ }
     this.renderer.domElement.remove();
     this.hud.remove();
     this.scene.traverse((o) => { if (o.geometry && !o.geometry.__shared) o.geometry.dispose?.(); });

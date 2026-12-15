@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 let R = null, canvas = null, cur = null, raf = 0, last = 0;
-let quality = 2;
+let quality = 2, lost = false, acc = 0;
 
 export function setStageQuality(q) { quality = q; if (R) resize(); }
 
@@ -15,10 +15,13 @@ function resize() {
 }
 
 function ensure() {
+  if (R && lost) { const c2 = canvas.cloneNode(false); canvas.replaceWith(c2); canvas = c2; try { R.dispose(); } catch (e) { /* */ } R = null; lost = false; window.removeEventListener('resize', resize); }
   if (R) return R;
   canvas = document.getElementById('stage');
   if (!canvas) { canvas = document.createElement('canvas'); canvas.id = 'stage'; document.body.prepend(canvas); }
   R = new THREE.WebGLRenderer({ canvas, antialias: quality >= 1, powerPreference: 'high-performance' });
+  // konteks hilang (HP kehabisan memori GPU) → buat ulang renderer di kanvas baru, jangan tampil putih
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; }, { once: true });
   R.outputColorSpace = THREE.SRGBColorSpace;
   R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
   R.shadowMap.enabled = quality >= 1; R.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -29,8 +32,13 @@ function ensure() {
 
 function loop(now) {
   raf = requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+  const dt0 = (now - last) / 1000 || 0.016; last = now;
   if (!cur) return;
+  // HP ringan: batasi 30 fps supaya tidak panas & lag
+  acc += dt0;
+  if (quality === 0 && acc < 1 / 32) return;
+  const dt = Math.min(0.05, acc); acc = 0;
+  if (lost) { ensure(); return; }
   try { cur.update && cur.update(dt); } catch (e) { console.error(e); }
   if (cur.camera) R.render(cur.scene, cur.camera);
 }

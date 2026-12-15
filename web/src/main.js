@@ -6,6 +6,7 @@ import * as SV from './save.js';
 import * as C from './comp.js';
 import { Match } from './match/engine.js';
 import { Human, mat } from './match/human.js';
+import { Player3D, loadPlayerAsset, playerAssetReady } from './match/player3d.js';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -71,7 +72,7 @@ function credits() {
   view(`${header('Kredit', true)}<div class="panel"><div class="logo">GBL<span>27</span></div>
     <p><b>Credit by OSCAR</b></p>
     <p>Game sepak bola 3D ringan untuk Android. Semua nama tim & pemain adalah <b>plesetan/fiktif</b> (tidak berlisensi), seperti gaya game bola lama. Gunakan menu <b>Edit Data</b> untuk mengganti nama dan memindahkan pemain sesuai transfer terbaru.</p>
-    <p>Mesin: Three.js (MIT). Model pemain, stadion, penonton, dan bola dibuat prosedural sehingga ukuran aplikasi kecil.</p></div>`, { back: home });
+    <p>Mesin: Three.js (MIT). Model pemain 3D: mesh manusia ber-kerangka dari MakeHuman (CC0), animasi dari motion capture CMU Graphics Lab (mocap.cs.cmu.edu). Stadion, penonton, dan bola dibuat prosedural.</p></div>`, { back: home });
 }
 
 // ===================== PENGATURAN =====================
@@ -198,6 +199,12 @@ function playMatch(mcfg) {
   app.innerHTML = ''; app.classList.add('hidden');
   const holder = document.getElementById('game');
   holder.classList.remove('hidden');
+  if (!playerAssetReady() && !mcfg._waited) {
+    holder.innerHTML = '<div class="loading3d"><div class="spin"></div><div>Memuat model pemain 3D HD...</div></div>';
+    const go = () => { holder.innerHTML = ''; playMatch({ ...mcfg, _waited: true }); };
+    loadPlayerAsset().then(go, go);
+    return;
+  }
   try { new Match(holder, { ...mcfg, onEnd: (r) => { holder.classList.add('hidden'); holder.innerHTML = ''; mcfg.onEnd(r); } }); }
   catch (e) { holder.classList.add('hidden'); holder.innerHTML = ''; console.error(e); alert('Gagal memulai pertandingan: ' + e.message); home(); }
 }
@@ -511,8 +518,11 @@ function startPreview(el, look, height, kit) {
   const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(2, 3, 4); sc.add(dl);
   const cam = new THREE.PerspectiveCamera(30, w / h, 0.1, 50);
   mat.hq = true;
-  const hm = new Human({ name: 'P. Legend', num: 10, pos: 'ST', height, look }, { ...kit, numColor: '#ffffff', shorts: '#ffffff', socks: kit.c1 });
+  const pp = { name: 'P. Legend', num: 10, pos: 'ST', height, look, pool: look.pool, id: 'preview' };
+  const pk = { ...kit, numColor: '#ffffff', shorts: '#ffffff', socks: kit.c1 };
+  let hm = playerAssetReady() ? new Player3D(pp, pk) : new Human(pp, pk);
   sc.add(hm.root);
+  if (!playerAssetReady()) loadPlayerAsset().then(() => { if (!run) return; sc.remove(hm.root); hm = new Player3D(pp, pk); sc.add(hm.root); }, () => {});
   let t = 0, run = true, last = performance.now();
   const zero = new THREE.Vector3();
   const loop = (now) => {
@@ -520,7 +530,7 @@ function startPreview(el, look, height, kit) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
     hm.update(dt, zero, Math.sin(t * 0.5) * 0.6, null);
     const top = 1.7 * (height / 180);
-    cam.position.set(0, top - 0.05, 1.25); cam.lookAt(0, top - 0.12, 0);
+    cam.position.set(0, top - 0.06, 1.45); cam.lookAt(0, top - 0.17, 0);
     if (preview.full) { cam.position.set(0, 1.0, 4.6); cam.lookAt(0, 0.95, 0); }
     r.render(sc, cam);
   };
@@ -553,7 +563,7 @@ function balNew() {
       next: () => { read(); stopPreview(); pickClub(); },
     });
     const pv = document.getElementById('pv');
-    startPreview(pv, st.look, st.height, { c1: '#c8102e', c2: '#ffffff', pat: 'p' });
+    startPreview(pv, { ...st.look, pool: st.pool }, st.height, { c1: '#c8102e', c2: '#ffffff', pat: 'p' });
     preview.full = st.full;
     document.getElementById('ht').oninput = (e) => { document.getElementById('hv').textContent = e.target.value; };
     document.getElementById('ht').onchange = () => { read(); draw(); };
@@ -719,6 +729,7 @@ function boot() {
   const st = SV.loadStore();
   buildDB(st.edits);
   splash();
+  setTimeout(() => loadPlayerAsset().catch(() => {}), 400);
   // tombol kembali Android
   window.gblBack = () => { const b = app.querySelector('[data-act=back]'); if (b && handlers.back) { handlers.back(); return true; } return false; };
 }

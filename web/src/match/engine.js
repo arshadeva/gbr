@@ -1,6 +1,7 @@
 // Mesin pertandingan GBL27
 import * as THREE from 'three';
 import { Human, mat, shade } from './human.js';
+import { Player3D, playerAssetReady } from './player3d.js';
 import { Stadium, PITCH } from './stadium.js';
 import { Ball, BALL_R, groundPassSpeed, lobVelocity } from './ball.js';
 import { Input } from './input.js';
@@ -120,7 +121,8 @@ export class Match {
       const slots = SLOT_UV[formation] || SLOT_UV['4-3-3'];
       const team = { side, t: T.team, kit, formation, slots, ents: [], dir: side === 0 ? 1 : -1, bench: T.bench || [] };
       T.xi.forEach((p, i) => {
-        const h = new Human(p, i === 0 ? gkKit : kit, { gk: i === 0, blob: this.q < 2 ? blobMat : null });
+        const hk = i === 0 ? gkKit : kit, ho = { gk: i === 0, blob: this.q < 2 ? blobMat : null };
+        const h = playerAssetReady() ? new Player3D(p, hk, ho) : new Human(p, hk, ho);
         h.setShadow(this.q >= 2);
         s.add(h.root);
         const e = new Ent(this, p, team, i, slots[i], h);

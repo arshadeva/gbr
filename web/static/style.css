@@ -121,3 +121,6 @@ label{display:block;margin:10px 0 5px;font-size:13px;opacity:.85}
 .b-lob{right:10px;bottom:158px;width:66px;height:66px;background:radial-gradient(circle at 40% 35%,#ffe27a,#b88a00);color:#2a1a00;text-shadow:none}
 .b-sprint{right:186px;bottom:0;width:76px;height:76px;background:radial-gradient(circle at 40% 35%,#c08bff,#5a1fa2)}
 .b-press{right:176px;bottom:92px;width:62px;height:62px;background:radial-gradient(circle at 40% 35%,#ffa86b,#b3561a)}
+.loading3d{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 40%,#12301f,#050a07);color:#e8ffe9;font:600 16px system-ui,sans-serif;letter-spacing:.5px}
+.loading3d .spin{width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.15);border-top-color:#39e27a;animation:sp3 .8s linear infinite}
+@keyframes sp3{to{transform:rotate(360deg)}}

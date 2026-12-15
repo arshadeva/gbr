@@ -18,3 +18,15 @@ Semua nama tim & pemain adalah plesetan/fiktif.
 GitHub Actions (`.github/workflows/build-apk.yml`) membangun `GBL27.apk` dan menerbitkannya di halaman Releases.
 
 Lokal: `cd web && npm ci && npm run build`, lalu `cd android && gradle assembleRelease`.
+
+## Model pemain 3D
+
+`web/static/player.glb` dibuat dengan skrip di `tools/player/` (Python + numpy/scipy/Pillow):
+
+1. `build_model.py <folder_sumber> <out>` — mesh manusia MakeHuman (CC0: base.obj, default.mhskel, default_weights.mhw,
+   target etnis/otot, mata high-poly) → kerangka 22 tulang, pakaian (jersey, lengan, celana, kaos kaki, sepatu) dari
+   permukaan tubuh dengan tepi halus, 6 gaya rambut, tekstur wajah (bibir/alis/jenggot) dan normal map.
+2. `build_glb.py <out> <cmu_data> player.glb` — retarget motion capture CMU (idle, jalan, jogging, lari, sprint,
+   tendangan, umpan, lompat, selebrasi, jatuh, siaga kiper), loop mulus & fase langkah disamakan, lalu tulis GLB.
+
+Kredit aset: MakeHuman (CC0) · CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu).

@@ -513,7 +513,41 @@ for k, p in prims.items():
     p['pos'] = to_m(p['pos'])
     p['morph'] = {m: d * SCALE for m, d in p['morph'].items()}
     print(f'{k:12s} verts {len(p["pos"]):6d} tris {len(p["idx"]):6d}')
-np.savez_compressed(f'{OUT}/model.npz',
+# ------------------------------------------------------------------ penonton low-poly (clustering verteks, badan atas)
+def fan_mesh(cell=1.3):
+    head_vs = np.where(np.isin(dom, ['head', 'neck01']))[0]
+    scal = np.full(NV, -9.0); scal[head_vs] = scalp_score(VB[head_vs], 0.5, 0.0)
+    keep_y = hip_y - 1.2
+    P = VB.copy()
+    # sedikit "pakaian": badan mengembang di area baju
+    P = P + NB * (np.where(F_SHIRT > 0, 0.12, 0.0) + np.where(scal > 0, 0.12, 0.0))[:, None]
+    key = np.floor(P / cell).astype(np.int64)
+    _, cl = np.unique(key, axis=0, return_inverse=True); cl = cl.ravel()
+    nc = cl.max() + 1
+    cp = np.zeros((nc, 3)); cnt = np.zeros(nc)
+    np.add.at(cp, cl, P); np.add.at(cnt, cl, 1); cp /= np.maximum(cnt, 1)[:, None]
+    tris = set()
+    for t in BT:
+        vs = [v for v, _ in t]
+        if min(VB[v, 1] for v in vs) < keep_y: continue
+        c = tuple(cl[v] for v in vs)
+        if len(set(c)) < 3: continue
+        tris.add(c)
+    tris = np.array(sorted(tris))
+    used = np.unique(tris)
+    remap = -np.ones(nc, np.int64); remap[used] = np.arange(len(used))
+    part = np.zeros(nc); arm = np.zeros(nc); a_n = np.zeros(nc)
+    armL = wsum([f'{b}.L' for b in ('upperarm01', 'lowerarm01', 'wrist')]); armR = wsum([f'{b}.R' for b in ('upperarm01', 'lowerarm01', 'wrist')])
+    pv = np.where(scal > 0, 2.0, np.where(F_SHIRT > 0, 0.0, np.where(F_SHORTS > 0, 3.0, 1.0)))
+    psum = np.zeros((nc, 4)); np.add.at(psum, (cl, pv.astype(int)), 1)
+    np.add.at(arm, cl, armL - armR)
+    part = np.argmax(psum, 1).astype(np.float32); arm = arm / np.maximum(cnt, 1)
+    pos = to_m(cp[used]).astype(np.float32)
+    print(f'  fan: {len(used)} v, {len(tris)} tri')
+    return dict(pos=pos, idx=remap[tris].astype(np.uint16), part=part[used], arm=arm[used].astype(np.float32))
+FAN = fan_mesh()
+
+np.savez_compressed(f'{OUT}/model.npz', fan__pos=FAN['pos'], fan__idx=FAN['idx'], fan__part=FAN['part'], fan__arm=FAN['arm'],
                     bones=np.array(KEEP), parents=np.array([KEEP.index(PARENT[b]) if PARENT[b] else -1 for b in KEEP]),
                     heads=np.array([to_m(HEAD[b][None])[0] for b in KEEP]), tails=np.array([to_m(TAIL[b][None])[0] for b in KEEP]),
                     morph_names=np.array(MORPH_NAMES),

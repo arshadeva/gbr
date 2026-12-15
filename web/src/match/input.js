@@ -1,16 +1,17 @@
-// Kontrol sentuh (joystick virtual + tombol) dan keyboard
+// Kontrol sentuh (analog tetap + 5 tombol) dan keyboard
+import { I } from '../icons.js';
 export class Input {
   constructor(root) {
     this.root = root;
     this.stick = { x: 0, y: 0, active: false };
-    this.btn = { pass: false, through: false, lob: false, shoot: false, sprint: false, press: false };
+    this.btn = { pass: false, through: false, shoot: false, sprint: false, press: false };
     this.pressed = {}; this.released = {}; this.holdT = {};
     this.keys = {};
     this.build();
     this.onKey = (e) => {
       const down = e.type === 'keydown';
       this.keys[e.code] = down;
-      const map = { KeyJ: 'pass', KeyL: 'through', KeyI: 'lob', KeyK: 'shoot', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyU: 'press' };
+      const map = { KeyJ: 'pass', KeyL: 'through', KeyK: 'shoot', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyU: 'press' };
       if (map[e.code]) this.setBtn(map[e.code], down);
       if (down && e.code === 'Escape') this.pressed.pause = true;
     };
@@ -23,18 +24,18 @@ export class Input {
     el.innerHTML = `
       <div class="stickzone"><div class="stickbase"><div class="stickknob"></div></div></div>
       <div class="btns">
-        <div class="b b-sprint" data-b="sprint">LARI</div>
-        <div class="b b-press" data-b="press">PRES</div>
-        <div class="b b-lob" data-b="lob">LAMBUNG</div>
-        <div class="b b-through" data-b="through">TEROBOSAN</div>
-        <div class="b b-pass" data-b="pass">OPER</div>
-        <div class="b b-shoot" data-b="shoot">TENDANG</div>
+        <div class="b b-sprint" data-b="sprint">${I('sprint')}<span>LARI</span></div>
+        <div class="b b-press" data-b="press">${I('press')}<span>PRESS</span></div>
+        <div class="b b-through" data-b="through">${I('through')}<span>TEROBOSAN</span></div>
+        <div class="b b-pass" data-b="pass">${I('pass')}<span>PASS</span></div>
+        <div class="b b-shoot" data-b="shoot">${I('shot')}<span>SHOT</span></div>
       </div>`;
     this.root.appendChild(el);
     this.el = el;
     const zone = el.querySelector('.stickzone'), base = el.querySelector('.stickbase'), knob = el.querySelector('.stickknob');
     let id = null, cx = 0, cy = 0;
     const R = 60;
+    const center = () => { const r = base.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; };
     const move = (x, y) => {
       let dx = x - cx, dy = y - cy; const d = Math.hypot(dx, dy);
       if (d > R) { dx *= R / d; dy *= R / d; }
@@ -45,10 +46,8 @@ export class Input {
     zone.addEventListener('touchstart', (e) => {
       e.preventDefault();
       const t = e.changedTouches[0]; id = t.identifier;
-      const r = zone.getBoundingClientRect();
-      cx = t.clientX; cy = t.clientY;
-      base.style.left = (cx - r.left) + 'px'; base.style.top = (cy - r.top) + 'px'; base.classList.add('on');
-      move(cx, cy);
+      center(); base.classList.add('on');
+      move(t.clientX, t.clientY);
     }, { passive: false });
     zone.addEventListener('touchmove', (e) => {
       e.preventDefault();
@@ -63,7 +62,7 @@ export class Input {
     zone.addEventListener('touchend', end); zone.addEventListener('touchcancel', end);
     // mouse fallback
     let md = false;
-    zone.addEventListener('mousedown', (e) => { md = true; const r = zone.getBoundingClientRect(); cx = e.clientX; cy = e.clientY; base.style.left = (cx - r.left) + 'px'; base.style.top = (cy - r.top) + 'px'; base.classList.add('on'); });
+    zone.addEventListener('mousedown', (e) => { md = true; center(); base.classList.add('on'); move(e.clientX, e.clientY); });
     window.addEventListener('mousemove', (e) => { if (md) move(e.clientX, e.clientY); });
     window.addEventListener('mouseup', () => { if (md) { md = false; this.stick.x = 0; this.stick.y = 0; this.stick.active = false; knob.style.transform = ''; base.classList.remove('on'); } });
     for (const b of el.querySelectorAll('.b')) {
@@ -75,12 +74,13 @@ export class Input {
     }
   }
 
+  // nama tombol tetap; saat bertahan ikon menunjukkan fungsinya (ganti pemain, sliding, pres)
   setLabels(attack) {
-    const L = attack ? { pass: 'OPER', through: 'TEROBOSAN', lob: 'LAMBUNG', shoot: 'TENDANG', press: 'MINTA', sprint: 'LARI' }
-      : { pass: 'GANTI', through: 'TEKAN', lob: 'JAGA', shoot: 'SLIDING', press: 'PRES 2', sprint: 'LARI' };
     if (this.lastAttack === attack) return;
     this.lastAttack = attack;
-    for (const b of this.el.querySelectorAll('.b')) b.textContent = L[b.dataset.b];
+    const IC = attack ? { pass: 'pass', through: 'through', shoot: 'shot', press: 'press', sprint: 'sprint' } : { pass: 'switch', through: 'users', shoot: 'slide', press: 'press', sprint: 'sprint' };
+    for (const b of this.el.querySelectorAll('.b')) { const ic = b.querySelector('svg'); if (ic) ic.outerHTML = I(IC[b.dataset.b]); }
+    this.el.classList.toggle('def', !attack);
   }
 
   setBtn(name, down) {

@@ -20,6 +20,7 @@ function fetchBuf(url) {
 }
 
 export function playerAssetReady() { return !!ASSET; }
+export function fanGeometry() { return ASSET ? ASSET.fan : null; }
 
 export function loadPlayerAsset() {
   if (ASSET) return Promise.resolve(ASSET);
@@ -41,7 +42,9 @@ export function loadPlayerAsset() {
       tex.fabricN.wrapS = tex.fabricN.wrapT = THREE.RepeatWrapping;
       tex.hair.wrapS = tex.hair.wrapT = THREE.RepeatWrapping;
       for (const k in tex) tex[k].anisotropy = 4;
-      ASSET = { gltf: g, parts, clips, tex };
+      let fan = null; if (g.scenes[1]) g.scenes[1].traverse((o) => { if (o.isMesh) fan = o.geometry; });
+      if (fan) fan.__shared = true;
+      ASSET = { gltf: g, parts, clips, tex, fan };
       return ASSET;
     })
     .catch((e) => { console.warn('player.glb gagal dimuat, pakai model cadangan', e); loading = null; throw e; });
@@ -164,6 +167,7 @@ function bakedGeo(src, w, key) {
   }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7);
+  g.__shared = true;
   geoCache.set(k, g);
   if (geoCache.size > 600) { const k0 = geoCache.keys().next().value; geoCache.delete(k0); }
   return g;
@@ -246,6 +250,14 @@ export class Player3D {
       const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
       return { n, spd, a, dur: c.duration, w: 0 };
     });
+    // set dribel: menggantikan jog/run saat menguasai bola
+    this.drib = {};
+    for (const [n, alt] of [['jog', 'dribble'], ['run', 'dribblefast']]) {
+      const c = A.clips[alt]; if (!c) continue;
+      const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); a.timeScale = 0;
+      this.drib[n] = { a, dur: c.duration };
+    }
+    this.ballW = 0;
     this.gkIdle = this.mixer.clipAction(A.clips.gkidle); this.gkIdle.play(); this.gkIdle.setEffectiveWeight(0); this.gkIdle.timeScale = 0;
     this.gkW = 0;
     this.phase = Math.random(); this.idleT = Math.random() * 2;
@@ -268,6 +280,12 @@ export class Player3D {
       ts = shot ? 1.35 : 1.5;
       start = Math.max(0, hit - 0.16 * ts);
       len = Math.min(clip.duration - start, 0.75 * ts) / ts;
+    } else if (action === 'header' && A.header) {
+      clip = A.header; ts = 1.25; start = 0; len = Math.min(dur * 1.6, clip.duration / ts);
+    } else if (action === 'wave' && A.wave) {
+      clip = A.wave; ts = 1; start = 0; len = Math.min(dur, clip.duration);
+    } else if (action === 'highfive' && A.highfive) {
+      clip = A.highfive; ts = 1.1; start = 0; len = Math.min(dur, clip.duration / ts);
     } else if (action === 'header') {
       clip = A.jump; ts = 1.4; start = Math.max(0, (clip.userData.peak || 1) - 0.45); len = 0.85 / ts * 1.4;
     } else if (action === 'celebrate') {
@@ -332,9 +350,13 @@ export class Player3D {
     const gkTgt = mode === 'gkready' && s < 1 ? 1 : 0;
     this.gkW = lerpK(this.gkW, gkTgt, 6, dt);
     const locoScale = 1 - oneW;
+    this.ballW = lerpK(this.ballW, mode === 'ball' ? 1 : 0, 6, dt);
     for (const l of L) {
-      l.a.setEffectiveWeight(l.w * locoScale * (1 - this.gkW));
+      const D = this.drib[l.n];
+      const bw = D ? this.ballW : 0;
+      l.a.setEffectiveWeight(l.w * locoScale * (1 - this.gkW) * (1 - bw));
       l.a.time = l.n === 'idle' ? this.idleT % l.dur : this.phase * l.dur;
+      if (D) { D.a.setEffectiveWeight(l.w * locoScale * (1 - this.gkW) * bw); D.a.time = this.phase * D.dur; }
     }
     this.gkIdle.setEffectiveWeight(this.gkW * locoScale);
     this.gkIdle.time = this.idleT % this.gkIdle.getClip().duration;

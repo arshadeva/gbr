@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { Human, mat, shade } from './human.js';
 import { Player3D, playerAssetReady } from './player3d.js';
+import { I, cardIcon } from '../icons.js';
 import { Stadium, PITCH } from './stadium.js';
 import { Ball, BALL_R, groundPassSpeed, lobVelocity } from './ball.js';
 import { Input } from './input.js';
 import { isLight } from '../db.js';
+import { installExtras } from './extras.js';
 
 const V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -64,7 +66,8 @@ export class Match {
     this.last = performance.now();
     this.running = true;
     this.setupKickoff(0, true);
-    this.msg(`${this.teams[0].t.name} vs ${this.teams[1].t.name}`, 2.5);
+    this.recInit();
+    this.startWalkout();
     this.loop = this.loop.bind(this);
     window.__match = this;
     requestAnimationFrame(this.loop);
@@ -110,6 +113,7 @@ export class Match {
     this.ball = new Ball(s);
     // tim
     const blobMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false });
+    this.blobMat = blobMat;
     this.teams = [H, A].map((T, side) => {
       const kit = { ...T.kit };
       kit.numColor = isLight(kit.c1) ? (isLight(kit.c2) ? '#111111' : kit.c2) : (isLight(kit.c2) ? kit.c2 : '#ffffff');
@@ -119,10 +123,10 @@ export class Match {
       const gkKit = side === 0 ? { c1: '#2ee6a6', c2: '#0b3d2e', pat: 'p', shorts: '#0b3d2e', socks: '#2ee6a6', numColor: '#0b3d2e' } : { c1: '#ff8a00', c2: '#2b1400', pat: 'p', shorts: '#2b1400', socks: '#ff8a00', numColor: '#2b1400' };
       const formation = T.formation || '4-3-3';
       const slots = SLOT_UV[formation] || SLOT_UV['4-3-3'];
-      const team = { side, t: T.team, kit, formation, slots, ents: [], dir: side === 0 ? 1 : -1, bench: T.bench || [] };
+      const team = { side, t: T.team, kit, gkKit, formation, slots, ents: [], dir: side === 0 ? 1 : -1, bench: (T.bench || []).slice() };
       T.xi.forEach((p, i) => {
         const hk = i === 0 ? gkKit : kit, ho = { gk: i === 0, blob: this.q < 2 ? blobMat : null };
-        const h = playerAssetReady() ? new Player3D(p, hk, ho) : new Human(p, hk, ho);
+        const h = this.makeHuman(p, hk, ho);
         h.setShadow(this.q >= 2);
         s.add(h.root);
         const e = new Ent(this, p, team, i, slots[i], h);
@@ -145,6 +149,22 @@ export class Match {
     this.balEnt = this.cfg.balPlayerId && this.userTeam ? this.userTeam.ents.find((e) => e.p.id === this.cfg.balPlayerId) : null;
     this.user = this.balEnt || (this.userTeam ? this.userTeam.ents[9] : null);
     this.autoPress = this.settings.autoPress !== false;
+    this.setupOfficials();
+  }
+
+  makeHuman(p, kit, opts) { return playerAssetReady() ? new Player3D(p, kit, opts) : new Human(p, kit, opts); }
+
+  buildPauseBox() {
+    const assistNames = ['MANUAL', 'SEDANG', 'PENUH'];
+    const camNames = ['Dekat', 'Normal', 'Lebar'];
+    this.$('.pbox').innerHTML = `<h2>${I('pause')} Jeda</h2>
+          <button data-a="resume">${I('play')} Lanjutkan</button>
+          ${this.userTeam ? `<button data-a="sub">${I('sub')} Ganti Pemain</button>` : ''}
+          <button data-a="ap">Auto Pres: ${this.autoPress ? 'ON' : 'OFF'}</button>
+          <button data-a="assist">Bantuan Oper: ${assistNames[this.passAssist]}</button>
+          <button data-a="cam">${I('camera')} Kamera: ${camNames[this.camMode]}</button>
+          ${this.highlights && this.highlights.length ? `<button data-a="hl">${I('highlight')} Highlight (${this.highlights.length})</button>` : ''}
+          <button data-a="quit">${I('close')} Keluar Pertandingan</button>`;
   }
 
   buildHUD() {
@@ -158,52 +178,61 @@ export class Match {
         <span class="clk">00:00</span>
       </div>
       <div class="topr">
-        <div class="hb ap">AUTO PRES: <b>ON</b></div>
-        <div class="hb pz">II</div>
+        <div class="hb pz">${I('pause')}</div>
       </div>
-      <div class="wind">🍃 <span></span></div>
+      <div class="wind">${I('wind')} <span></span></div>
+      <div class="rbadge hidden">${I('replay')} <b>REPLAY</b> <span></span><button class="rskip">${I('skip')} Lewati</button></div>
       <div class="pname"><span class="nm"></span><div class="stam"><i></i></div></div>
       <div class="power"><i></i></div>
       <canvas class="radar" width="210" height="136"></canvas>
       <div class="msg"></div>
+      <button class="wskip hidden">${I('skip')} Lewati</button>
       <div class="fade"></div>
       <div class="pausem hidden">
-        <div class="pbox"><h2>Jeda</h2>
-          <button data-a="resume">Lanjutkan</button>
-          <button data-a="ap">Auto Pres: ON</button>
-          <button data-a="assist">Bantuan Oper: PENUH</button>
-          <button data-a="cam">Kamera: Normal</button>
-          <button data-a="quit">Keluar Pertandingan</button>
-        </div>
+        <div class="pbox"></div>
       </div>`;
     this.container.appendChild(H);
     this.hud = H;
     this.$ = (s) => H.querySelector(s);
     this.radar = this.$('.radar').getContext('2d');
-    const apBtn = this.$('.ap');
-    const refreshAP = () => { apBtn.querySelector('b').textContent = this.autoPress ? 'ON' : 'OFF'; apBtn.classList.toggle('off', !this.autoPress); this.$('[data-a=ap]').textContent = 'Auto Pres: ' + (this.autoPress ? 'ON' : 'OFF'); };
+    const refreshAP = () => { this.$('[data-a=ap]').textContent = 'Auto Pres: ' + (this.autoPress ? 'ON' : 'OFF'); };
     const tap = (el, fn) => { el.addEventListener('click', fn); };
-    tap(apBtn, () => { this.autoPress = !this.autoPress; refreshAP(); });
     tap(this.$('.pz'), () => this.setPause(true));
     const assistNames = ['MANUAL', 'SEDANG', 'PENUH'];
     const camNames = ['Dekat', 'Normal', 'Lebar'];
     this.camMode = this.settings.camera ?? 1;
     this.passAssist = this.settings.passAssist ?? 2;
-    this.$('[data-a=assist]').textContent = 'Bantuan Oper: ' + assistNames[this.passAssist];
-    this.$('[data-a=cam]').textContent = 'Kamera: ' + camNames[this.camMode];
+    this.buildPauseBox();
+    this.$('.wskip').addEventListener('click', () => this.endWalkout());
+    this.$('.rskip').addEventListener('click', () => this.endReplay());
     this.$('.pausem').addEventListener('click', (e) => {
-      const a = e.target.dataset && e.target.dataset.a;
+      const bt = e.target.closest && e.target.closest('[data-a]'); const a = bt && bt.dataset.a;
       if (a === 'resume') this.setPause(false);
       if (a === 'ap') { this.autoPress = !this.autoPress; refreshAP(); }
-      if (a === 'assist') { this.passAssist = (this.passAssist + 1) % 3; e.target.textContent = 'Bantuan Oper: ' + assistNames[this.passAssist]; }
-      if (a === 'cam') { this.camMode = (this.camMode + 1) % 3; e.target.textContent = 'Kamera: ' + camNames[this.camMode]; }
+      if (a === 'assist') { this.passAssist = (this.passAssist + 1) % 3; this.buildPauseBox(); }
+      if (a === 'cam') { this.camMode = (this.camMode + 1) % 3; this.buildPauseBox(); }
+      if (a === 'sub') { this.openSubMenu(); return; }
+      if (a === 'hl') {
+        const H = this.highlights; let i = 0; const ph = this.phase, snap = this.snapshotState();
+        this.setPause(false);
+        const next = () => { if (i < H.length) this.startReplay(H[i++], next, { camA: i }); else { this.restoreState(snap); this.phase = ph; } };
+        next(); return;
+      }
       if (a === 'quit') { if (confirm('Keluar? Pertandingan dianggap kalah 0-3 di mode karier.')) this.finish(true); }
     });
     refreshAP();
     if (!this.userTeam) this.input.el.style.display = 'none';
   }
 
-  setPause(p) { this.paused = p; this.$('.pausem').classList.toggle('hidden', !p); this.last = performance.now(); }
+  setPause(p) { this.paused = p; this.$('.pausem').classList.toggle('hidden', !p); this.last = performance.now(); if (p) this.buildPauseBox(); }
+
+  snapshotState() {
+    return { ents: this.recList().map((e) => [e, e.pos.clone(), e.vel.clone(), e.facing]), ball: this.ball.pos.clone(), bvel: this.ball.vel.clone(), owner: this.ball.owner };
+  }
+  restoreState(S) {
+    for (const [e, p, v, f] of S.ents) { e.pos.copy(p); e.vel.copy(v); e.facing = f; }
+    this.ball.pos.copy(S.ball); this.ball.vel.copy(S.bvel); this.ball.owner = S.owner; this.fade = 0;
+  }
 
   msg(text, dur = 2) { const m = this.$('.msg'); m.textContent = text; m.classList.add('on'); clearTimeout(this.msgTO); this.msgTO = setTimeout(() => m.classList.remove('on'), dur * 1000); }
 
@@ -235,6 +264,7 @@ export class Match {
 
   // ===================== KICKOFF & RESTART =====================
   setupKickoff(teamSide, instant) {
+    if (this.subQueue && this.subQueue.length && this.phase !== 'sub' && this.phase !== 'walkout') return this.beginSub(() => this.setupKickoff(teamSide, instant));
     this.restart = { type: 'kickoff', team: this.teams[teamSide], spot: new V3(0, 0, 0), t: 0, waitAI: 1.4 };
     this.phase = 'restart'; this.phaseT = 0;
     this.placeForRestart(instant);
@@ -310,6 +340,7 @@ export class Match {
 
   startRestart(type, team, spot) {
     if (this.phase === 'goal' || this.phase === 'end') return;
+    if (this.subQueue && this.subQueue.length && this.phase !== 'sub') return this.beginSub(() => this.startRestart(type, team, spot));
     this.restart = { type, team, spot: spot.clone().setY(0), t: 0, waitAI: type === 'corner' ? 1.6 : type === 'penalty' ? 2 : 1.2 };
     this.phase = 'restart'; this.phaseT = 0; this.restartPlaced = false;
     const names = { throw: 'Lemparan ke dalam', corner: 'Tendangan sudut', goalkick: 'Tendangan gawang', free: 'Tendangan bebas', penalty: 'PENALTI!' };
@@ -343,7 +374,8 @@ export class Match {
       e.stats.passes++;
       const rec = P.opts.receiver;
       if (rec) { rec.receiving = 3.5; this.passInfo = { from: e, to: rec, t: 0, target: P.opts.target }; if (this.userTeam === e.team && !this.balEnt) this.user = rec; }
-    }
+      this.checkOffsideAtPass(e, rec);
+    } else if (P.kind === 'shot') this.offside = null;
     if (P.kind === 'shot') {
       e.stats.shots++; this.shots[e.team.side]++;
       this.evalShot(e, P.opts.quality || 0.5);
@@ -513,6 +545,11 @@ export class Match {
     this.wind.lerp(this.windT, dt * 0.3);
     for (const e of this.all) { e.tackleCD -= dt; e.lostCD -= dt; e.kickCD -= dt; e.receiving -= dt; e.stunT -= dt; }
 
+    if (this.phase === 'walkout') return this.updateWalkout(dt);
+    if (this.phase === 'replay') return this.updateReplay(dt);
+    if (this.phase === 'stop') return this.updateStop(dt);
+    if (this.phase === 'sub') return this.updateSub(dt);
+    if (this.phase === 'fulltime' || this.phase === 'post') return;
     if (this.phase === 'intro') { if (this.phaseT > 0.1) this.phase = 'restart'; return; }
     if (this.phase === 'restart') return this.updateRestart(dt);
     if (this.phase === 'goal') return this.updateGoal(dt);
@@ -564,6 +601,9 @@ export class Match {
     this.ballPathT -= dt;
     if (this.ballPathT <= 0) { this.ballPath = b.owner ? [] : b.predict(3, this.wind); this.ballPathT = 0.12; }
     this.checkOut();
+    this.recordStep(dt);
+    if (this.offside) { this.offside.t += dt; if (this.offside.t > 6) this.offside = null; }
+    this.cpuSubs();
     this.excite = Math.max(0.15, this.excite - dt * 0.15);
     // kegembiraan penonton saat dekat gawang
     const near = PITCH.HL - Math.abs(b.pos.x);
@@ -596,11 +636,14 @@ export class Match {
     } else if (!this.userIdle) me.want = new V3();
     if (hasBall) {
       // operan
-      if (I.released.pass !== undefined) this.doPass(me, this.pickReceiver(me, dv.active ? new V3(dv.x, 0, dv.z) : null, false), 'pass', I.released.pass);
-      else if (I.released.through !== undefined) this.doPass(me, this.pickReceiver(me, dv.active ? new V3(dv.x, 0, dv.z) : null, true), 'through', I.released.through);
-      else if (I.released.lob !== undefined) {
-        const inFinal = me.pos.x * me.team.dir > 25 && Math.abs(me.pos.z) > 14;
-        this.doPass(me, this.pickReceiver(me, dv.active ? new V3(dv.x, 0, dv.z) : null, false), inFinal ? 'cross' : 'lob', I.released.lob);
+      // PASS: tekan = umpan datar; tahan lama = umpan lambung (di sayap sepertiga akhir otomatis jadi crossing)
+      const inFinal = me.pos.x * me.team.dir > 25 && Math.abs(me.pos.z) > 14;
+      if (I.released.pass !== undefined) {
+        const lofted = I.released.pass > 0.55 || (inFinal && I.released.pass > 0.3);
+        this.doPass(me, this.pickReceiver(me, dv.active ? new V3(dv.x, 0, dv.z) : null, false), lofted ? (inFinal ? 'cross' : 'lob') : 'pass', lofted ? Math.min(1, I.released.pass - 0.3) : I.released.pass);
+      } else if (I.released.through !== undefined) {
+        const rec = this.pickReceiver(me, dv.active ? new V3(dv.x, 0, dv.z) : null, true);
+        this.doPass(me, rec, I.released.through > 0.6 && rec && rec.pos.distanceTo(me.pos) > 18 ? 'lob' : 'through', I.released.through);
       } else if (I.released.shoot !== undefined) this.doShoot(me, Math.min(1, 0.2 + I.released.shoot * 1.1), dv);
     } else if (b.owner && b.owner.team !== this.userTeam) {
       // bertahan
@@ -609,19 +652,14 @@ export class Match {
         for (const e of this.userTeam.ents) { if (e === me || e.isGK) continue; const d = e.pos.distanceTo(b.pos); if (d < bd) { bd = d; best = e; } }
         if (best) this.user = best;
       }
-      if (I.btn.through && me.pos.distanceTo(b.pos) < 30) { // tekan (kejar pembawa bola)
+      if (I.btn.press && me.pos.distanceTo(b.pos) < 30) { // PRESS: kejar & tekan pembawa bola
         const c = b.owner; const tgt = c.pos.clone().addScaledVector(c.vel, 0.25);
         const dir = tgt.sub(me.pos); dir.y = 0;
         if (dir.length() > 0.8) me.want = dir.normalize().multiplyScalar(me.maxSpeed(I.btn.sprint)); this.userIdle = false;
         if (me.pos.distanceTo(c.pos) < 1.4) this.tryTackle(me, c, false);
       }
       if (I.pressed.shoot) this.slide(me);
-      this.pressMate = I.btn.press;
-      if (I.btn.lob) { // jaga jarak/contain
-        const c = b.owner; const gx = -me.team.dir * PITCH.HL;
-        const tgt = c.pos.clone().lerp(new V3(gx, 0, 0), 0.12); const dir = tgt.sub(me.pos);
-        if (dir.length() > 0.5) me.want = dir.normalize().multiplyScalar(me.maxSpeed(false)); this.userIdle = false;
-      }
+      this.pressMate = I.btn.through; // TEROBOSAN saat bertahan: rekan ikut menekan
     } else {
       // bola lepas / tim sendiri pegang (BAL)
       if (this.balEnt && b.owner && b.owner.team === this.userTeam && b.owner !== me) {
@@ -638,7 +676,7 @@ export class Match {
       me.autoPressing = true;
     } else me.autoPressing = false;
     // power bar
-    const hold = I.holding('shoot') || I.holding('pass') || I.holding('through') || I.holding('lob');
+    const hold = I.holding('shoot') || I.holding('pass') || I.holding('through');
     this.powerShow = hasBall ? Math.min(1, hold * 1.1) : 0;
   }
 
@@ -711,6 +749,11 @@ export class Match {
       if (ip) { this.chase(e, ip); if (e === this.user) this.passRing.position.set(ip.x, 0.03, ip.z); return; }
     }
     if (owner === e) return this.aiCarrier(e, dt);
+    // pemain yang kita kendalikan: bola lepas (umpan meleset / bola liar) → otomatis kejar, bukan diam
+    if (e === this.user && !owner && !this.balEnt && e.pos.distanceTo(b.pos) < 40) {
+      const ip = this.interceptPoint(e) || b.pos.clone();
+      return this.chase(e, ip);
+    }
     if (owner && owner.team === T) {
       // menyerang tanpa bola
       if (e.callFor) e.callFor = null;
@@ -1003,11 +1046,15 @@ export class Match {
       // sundulan
       if (!e.isGK && d < 0.9 && b.pos.y >= reachY && b.pos.y < 2.4 && e.kickCD <= 0) {
         const isUserHead = e === this.user && this.input.btn.shoot;
-        if (e !== this.user || isUserHead || this.userIdle) { this.header(e, isUserHead); return; }
+        if (e !== this.user || isUserHead || this.userIdle) {
+          if (this.offside) { if (this.offside.e === e) return this.callOffside(); this.offside = null; }
+          this.header(e, isUserHead); return;
+        }
       }
     }
     if (!best) return;
     const e = best;
+    if (this.offside) { if (this.offside.e === e) return this.callOffside(); this.offside = null; }
     const speed = b.vel.length();
     if (this.shot && this.shot.team !== e.team && !e.isGK && speed > 15 && Math.random() < 0.5) {
       // blok tembakan
@@ -1050,7 +1097,7 @@ export class Match {
         if (S.catch) { b.owner = gk; b.vel.set(0, 0, 0); b.pos.copy(gk.pos).setY(1); this.msg('Ditangkap kiper!', 1.2); }
         else {
           const out = new V3(gk.team.dir * (3 + Math.random() * 5), 1.5 + Math.random() * 3, (Math.sign(b.pos.z) || 1) * (4 + Math.random() * 6));
-          b.vel.copy(out); b.pos.x = gk.pos.x + gk.team.dir * 0.3; this.msg('PENYELAMATAN!', 1.2);
+          b.vel.copy(out); b.pos.x = gk.pos.x + gk.team.dir * 0.3; this.msgIcon(I('save2'), 'PENYELAMATAN!', 1.2); this.pendingHL = { t: this.realT + 1.0, label: 'PENYELAMATAN', icon: 'save2' };
           gk.lostCD = 0.6;
         }
         this.excite = 0.85; this.shot = null;
@@ -1088,10 +1135,18 @@ export class Match {
     const spot = on.pos.clone();
     const atkGoalX = on.team.dir * PITCH.HL;
     const inBox = Math.abs(spot.x - atkGoalX) < 16.5 && Math.abs(spot.z) < 20.16;
-    this.msg(`Pelanggaran oleh ${by.p.name}!`, 1.6);
-    if (Math.random() < 0.35) this.events.push({ type: 'card', team: by.team.side, name: by.p.name, min: Math.round(this.clock) });
-    if (inBox) this.startRestart('penalty', on.team, new V3(on.team.dir * (PITCH.HL - 11), 0, 0));
-    else this.startRestart('free', on.team, new V3(clamp(spot.x, -PITCH.HL + 2, PITCH.HL - 2), 0, clamp(spot.z, -PITCH.HW + 1, PITCH.HW - 1)));
+    const card = Math.random() < (inBox ? 0.6 : 0.3);
+    if (card) {
+      by.yellow = (by.yellow || 0) + 1;
+      const red = by.yellow >= 2;
+      this.events.push({ type: 'card', red, team: by.team.side, name: by.p.name, min: Math.round(this.clock) });
+      this.msgIcon(cardIcon(red), `${red ? 'Kartu merah' : 'Kartu kuning'}: ${by.p.name}`, 2.2);
+    } else this.msgIcon(I('whistle'), `Pelanggaran oleh ${by.p.name}!`, 1.6);
+    if (this.ref) this.ref.h.play('wave', 1.8);
+    const go = inBox ? () => this.startRestart('penalty', on.team, new V3(on.team.dir * (PITCH.HL - 11), 0, 0))
+      : () => this.startRestart('free', on.team, new V3(clamp(spot.x, -PITCH.HL + 2, PITCH.HL - 2), 0, clamp(spot.z, -PITCH.HW + 1, PITCH.HW - 1)));
+    if (card || inBox) this.stopThen(inBox ? 'PENALTI' : 'PELANGGARAN', 3.2, go, inBox ? 'whistle' : 'card', true);
+    else go();
   }
 
   goal(T) {
@@ -1105,7 +1160,7 @@ export class Match {
     let assist = null;
     if (!og && this.lastPasser && this.lastPasser.e.team === T && this.lastPasser.e !== scorer && this.realT - this.lastPasser.t < 12) { assist = this.lastPasser.e; assist.stats.assists++; }
     this.events.push({ type: 'goal', team: T.side, name: scorer ? scorer.p.name + (og ? ' (bd)' : '') : '?', pid: scorer && !og ? scorer.p.id : null, assist: assist ? assist.p.id : null, min: Math.max(1, Math.round(this.clock)) });
-    this.phase = 'goal'; this.phaseT = 0; this.excite = 1;
+    this.phase = 'goal'; this.phaseT = 0; this.excite = 1; this.goalClip = null; this.goalLabel = `GOL ${scorer ? scorer.p.name : ''}`;
     this.stadium.netHit(Math.sign(b.pos.x), b.pos.z, b.pos.y, b.vel.length());
     this.celebrant = og ? null : scorer;
     if (scorer && !og) scorer.h.play('celebrate', 3.5, { slide: Math.random() < 0.5 });
@@ -1129,9 +1184,14 @@ export class Match {
       this.moveEnt(e, dt);
     }
     this.separate();
+    this.recordStep(dt);
+    if (this.phaseT > 1.4 && !this.goalClip) this.goalClip = this.addHighlight(this.goalLabel, 8.5, 'ball');
     if (this.phaseT > 4.2) {
       this.fade = Math.min(1, (this.phaseT - 4.2) * 3);
-      if (this.phaseT > 4.6) { this.setupKickoff(this.kickoffNext); }
+      if (this.phaseT > 4.6) {
+        const T = this.teams.find((t) => t.side !== this.kickoffNext);
+        this.startReplay(this.goalClip, () => this.setupKickoff(this.kickoffNext), { camA: T && T.dir > 0 ? 0.9 : -0.9 });
+      }
     }
   }
 
@@ -1186,7 +1246,8 @@ export class Match {
       let k = null;
       if (I.released.pass !== undefined) k = R.type === 'throw' ? 'throw' : R.type === 'corner' ? 'pass' : 'pass';
       else if (I.released.through !== undefined) k = R.type === 'throw' ? 'throw' : 'through';
-      else if (I.released.lob !== undefined || I.released.shoot !== undefined) k = R.type === 'throw' ? 'throw' : (R.type === 'corner' ? 'cross' : 'lob');
+      else if (I.released.shoot !== undefined) k = R.type === 'throw' ? 'throw' : (R.type === 'corner' ? 'cross' : 'lob');
+      if (k === 'pass' && R.type !== 'throw' && (I.released.pass > 0.55 || R.type === 'corner')) k = R.type === 'corner' ? 'cross' : 'lob';
       else if (auto) k = kind;
       if (k) {
         const rec = R.type === 'corner' && k === 'cross' ? this.bestInBox(R.team) : this.pickReceiver(tk, dv.active ? new V3(dv.x, 0, dv.z) : null, k === 'through');
@@ -1239,16 +1300,20 @@ export class Match {
   // ===================== VISUAL =====================
   updateVisuals(dt) {
     const b = this.ball;
+    const adt = this.phase === 'replay' && this.rp ? dt * this.rp.speed : dt;
+    if (this.phase !== 'replay') this.updateOfficials(dt);
+    this.drawOfficials(dt);
     for (const e of this.all) {
       e.h.root.position.copy(e.pos);
-      const mode = e.isGK && (e.gkReady && !this.ball.owner) && e.vel.length() < 2 ? 'gkready' : 'play';
-      e.h.update(dt, e.vel, e.facing, this.wind, mode);
+      const mode = e.isGK && (e.gkReady && !this.ball.owner) && e.vel.length() < 2 ? 'gkready' : (this.ball.owner === e ? 'ball' : 'play');
+      e.h.update(adt, e.vel, e.facing, this.wind, mode);
       e.h.root.position.y = 0;
     }
     b.updateVisual(dt);
     this.stadium.update(dt, this.wind, this.excite);
     // indikator user
-    if (this.user) {
+    const show = this.phase !== 'replay' && this.phase !== 'walkout' && this.phase !== 'fulltime' && this.phase !== 'sub';
+    if (this.user && show) {
       this.ring.visible = true; this.tri.visible = true;
       this.ring.position.set(this.user.pos.x, 0.03, this.user.pos.z);
       this.ring.rotation.z += dt * 2;
@@ -1266,8 +1331,8 @@ export class Match {
     const tgtPos = new V3(lookX * 0.92, (12.5 + Math.abs(lookZ) * 0.04) * zoom * close + 2, 22 * zoom * close + lookZ * 0.6 + 5);
     const tgtLook = new V3(lookX, 0, lookZ * 0.85 - 1.5);
     const k = 1 - Math.exp(-dt * 3.2);
-    this.camPos.lerp(tgtPos, k); this.camLook.lerp(tgtLook, k * 1.3);
-    this.camera.position.copy(this.camPos); this.camera.lookAt(this.camLook);
+    if (this.phase !== 'replay' && this.phase !== 'walkout' && this.phase !== 'sub') { this.camPos.lerp(tgtPos, k); this.camLook.lerp(tgtLook, k * 1.3); }
+    if (!this.extraCam(dt)) { this.camera.position.copy(this.camPos); this.camera.lookAt(this.camLook); }
     this.sun.position.set(this.camLook.x - 30, 70, this.camLook.z + 40); this.sun.target.position.copy(this.camLook);
     this.updateHUD();
   }
@@ -1285,7 +1350,7 @@ export class Match {
     pw.style.opacity = this.powerShow > 0.05 ? 1 : 0;
     pw.querySelector('i').style.width = ((this.powerShow || 0) * 100).toFixed(0) + '%';
     const ws = Math.hypot(this.wind.x, this.wind.z);
-    this.$('.wind span').textContent = `${ws.toFixed(1)} m/s ${['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][((Math.round(Math.atan2(this.wind.z, this.wind.x) / (Math.PI / 4)) % 8) + 8) % 8]}`;
+    this.$('.wind span').textContent = `${ws.toFixed(1)} m/s `;
     // radar
     const g = this.radar, W = 210, H = 136;
     g.clearRect(0, 0, W, H);
@@ -1302,6 +1367,7 @@ export class Match {
 
   finish(forfeit) {
     if (this.phase === 'end') return;
+    if (!forfeit && !this._ftShown && this.highlights && this.highlights.length && !this.cfg.noHighlights) { this._ftShown = true; return this.showFulltime(); }
     this.phase = 'end';
     this.running = false;
     const res = {
@@ -1310,7 +1376,7 @@ export class Match {
       events: this.events,
       shots: this.shots,
       poss: [this.possT[0] / (this.possT[0] + this.possT[1]), this.possT[1] / (this.possT[0] + this.possT[1])],
-      players: this.all.map((e) => ({ id: e.p.id, side: e.team.side, ...e.stats, rating: this.rate(e) })),
+      players: [...this.all, ...(this.subbedOut || [])].map((e) => ({ id: e.p.id, side: e.team.side, ...e.stats, rating: this.rate(e) })),
     };
     this.destroy();
     this.cfg.onEnd && this.cfg.onEnd(res);
@@ -1335,3 +1401,5 @@ export class Match {
     this.scene.traverse((o) => { if (o.geometry && !o.geometry.__shared) o.geometry.dispose?.(); });
   }
 }
+
+installExtras(Match, Ent);

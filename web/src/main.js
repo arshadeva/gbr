@@ -6,6 +6,7 @@ import * as SV from './save.js';
 import * as C from './comp.js';
 import { Match } from './match/engine.js';
 import { Human, mat } from './match/human.js';
+import { I } from './icons.js';
 import { Player3D, loadPlayerAsset, playerAssetReady } from './match/player3d.js';
 
 const app = document.getElementById('app');
@@ -37,7 +38,7 @@ function toast(t, ms = 2200) {
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d);
   setTimeout(() => d.classList.add('on'), 10); setTimeout(() => { d.classList.remove('on'); setTimeout(() => d.remove(), 400); }, ms);
 }
-const header = (title, back) => `<div class="hdr">${back ? `<button class="back" data-act="back">‹ Kembali</button>` : ''}<h1>${esc(title)}</h1></div>`;
+const header = (title, back) => `<div class="hdr">${back ? `<button class="back" data-act="back">${I('back')} Kembali</button>` : ''}<h1>${esc(title)}</h1></div>`;
 const chip = (t) => `<span class="chip" style="background:${t.c1};border-color:${t.c2}"></span>`;
 const teamName = (id) => { const t = getTeam(id); return t ? t.name : '?'; };
 
@@ -49,19 +50,19 @@ function splash() {
 
 function home() {
   const tiles = [
-    ['kick', '⚽', 'Kick Off', 'Pertandingan cepat semua tim'],
-    ['bal', '⭐', 'Become a Legend', 'Buat pemain & jadi legenda'],
-    ['ml', '🏆', 'Master League', 'Kelola klub, transfer, juara'],
-    ['league', '📋', 'Liga', 'Mainkan satu musim liga'],
-    ['cups', '🌍', 'Piala Kontinental', 'UCL · UEL · ACLE · ACL2 · ACGL · Gulf'],
-    ['nations', '🏳️', 'Negara', 'Tim nasional, Piala Dunia, Piala Asia'],
-    ['edit', '✏️', 'Edit Data', 'Ubah nama & transfer pemain'],
-    ['data', '💾', 'Data & Backup', 'Simpan, backup, pulihkan'],
-    ['settings', '⚙️', 'Pengaturan', 'Grafis, durasi, kontrol'],
-    ['credits', 'ℹ️', 'Kredit', 'Tentang GBL27'],
+    ['kick', 'ball', 'Kick Off', 'Pertandingan cepat semua tim'],
+    ['bal', 'star', 'Become a Legend', 'Buat pemain & jadi legenda'],
+    ['ml', 'trophy', 'Master League', 'Kelola klub, transfer, juara'],
+    ['league', 'list', 'Liga', 'Mainkan satu musim liga'],
+    ['cups', 'globe', 'Piala Kontinental', 'UCL · UEL · ACLE · ACL2 · ACGL · Gulf'],
+    ['nations', 'flag', 'Negara', 'Tim nasional, Piala Dunia, Piala Asia'],
+    ['edit', 'edit', 'Edit Data', 'Ubah nama & transfer pemain'],
+    ['data', 'save', 'Data & Backup', 'Simpan, backup, pulihkan'],
+    ['settings', 'gear', 'Pengaturan', 'Grafis, durasi, kontrol'],
+    ['credits', 'info', 'Kredit', 'Tentang GBL27'],
   ];
   view(`<div class="lobby"><div class="lobbytop"><div class="logo sm">GBL<span>27</span></div><div class="by">Credit by <b>OSCAR</b></div></div>
-    <div class="tiles">${tiles.map(([a, i, t, d]) => `<div class="tile t-${a}" data-act="${a}"><div class="ti">${i}</div><div class="tt">${t}</div><div class="td">${d}</div></div>`).join('')}</div></div>`, {
+    <div class="tiles">${tiles.map(([a, i, t, d]) => `<div class="tile t-${a}" data-act="${a}"><div class="ti">${I(i)}</div><div class="tt">${t}</div><div class="td">${d}</div></div>`).join('')}</div></div>`, {
     kick: kickoffSetup,
     bal: () => modeMenu('bal'), ml: () => modeMenu('ml'), league: () => modeMenu('league'),
     cups: cupsMenu, nations: nationsMenu, edit: editMenu, data: dataMenu, settings: settingsMenu, credits,
@@ -99,7 +100,7 @@ function teamPicker(title, cb, back, opts = {}) {
     const nats = opts.nations !== false;
     view(`${header(title, true)}<div class="grid">
       ${COUNTRIES.map((c) => `<div class="card" data-act="c" data-arg="${c.code}"><span class="chip" style="background:${c.kit[0]};border-color:${c.kit[1]}"></span>${esc(c.name)}</div>`).join('')}
-      ${nats ? `<div class="card nat" data-act="nat">🏳️ Tim Nasional</div>` : ''}</div>`, { back, c: step2, nat: stepNat });
+      ${nats ? `<div class="card nat" data-act="nat">${I('flag')} Tim Nasional</div>` : ''}</div>`, { back, c: step2, nat: stepNat });
   };
   const step2 = (code) => {
     const ls = LEAGUES.filter((l) => l.country === code && (!opts.tiers || opts.tiers.includes(l.tier)));
@@ -160,7 +161,7 @@ function preMatch(cfg, back) {
     view(`${header(cfg.title || 'Pra-Laga', true)}
       <div class="vs"><div>${chip(hk)}<b>${esc(hT.name)}</b></div><div class="vsx">VS</div><div><b>${esc(aT.name)}</b>${chip(ak)}</div></div>
       <div class="seg center">${Object.keys(FORMATIONS).map((f) => `<button class="${forms[u] === f ? 'on' : ''}" data-act="form" data-arg="${f}">${f}</button>`).join('')}</div>
-      <p class="hint">${cfg.balPlayerId ? 'Kamu mengendalikan pemainmu (ditandai ★).' : 'Ketuk pemain inti lalu pemain cadangan untuk menukar.'}</p>
+      <p class="hint">${cfg.balPlayerId ? 'Kamu mengendalikan pemainmu (ditandai bintang).' : 'Ketuk pemain inti lalu pemain cadangan untuk menukar.'}</p>
       <div class="cols"><div><h3>Starting XI</h3>${L.xi.map((p, i) => row(p, i, false)).join('')}</div>
       <div><h3>Cadangan</h3>${L.bench.map((p, i) => row(p, i, true)).join('')}</div></div>
       <button class="big" data-act="start">MULAI PERTANDINGAN ▶</button>`, {
@@ -218,7 +219,7 @@ function postMatch(cfg, res, hT, aT) {
   view(`${header('Hasil Pertandingan')}
     <div class="vs big"><div>${esc(hT.name)}</div><div class="score">${res.score[0]} - ${res.score[1]}</div><div>${esc(aT.name)}</div></div>
     ${res.pens ? `<p class="center">Adu penalti: ${res.pens[0]} - ${res.pens[1]}</p>` : ''}
-    <div class="cols"><div>${ev.filter((e) => e.team === 0).map((e) => `<p>⚽ ${esc(e.name)} ${e.min}'</p>`).join('')}</div><div class="right">${ev.filter((e) => e.team === 1).map((e) => `<p>${e.min}' ${esc(e.name)} ⚽</p>`).join('')}</div></div>
+    <div class="cols"><div>${ev.filter((e) => e.team === 0).map((e) => `<p>${I('ball')} ${esc(e.name)} ${e.min}'</p>`).join('')}</div><div class="right">${ev.filter((e) => e.team === 1).map((e) => `<p>${e.min}' ${esc(e.name)} ${I('ball')}</p>`).join('')}</div></div>
     <div class="panel stats"><div class="row"><span>${Math.round(res.poss[0] * 100)}%</span><b>Penguasaan</b><span>${Math.round(res.poss[1] * 100)}%</span></div>
     <div class="row"><span>${res.shots[0]}</span><b>Tembakan</b><span>${res.shots[1]}</span></div>
     <div class="row"><span></span><b>Pemain terbaik: ${esc(bestP.name)} (${best.rating})</b><span></span></div>
@@ -250,8 +251,8 @@ const MODE_NAMES = { ml: 'Master League', bal: 'Become a Legend', league: 'Liga'
 function modeMenu(mode, back = home) {
   const saves = SV.listSaves(mode);
   view(`${header(MODE_NAMES[mode], true)}<div class="two">
-    <button class="big" data-act="new">✚ GAME BARU</button>
-    <button class="big alt" data-act="load">📂 MUAT DATA (${saves.length})</button></div>`, {
+    <button class="big" data-act="new">${I('plus')} GAME BARU</button>
+    <button class="big alt" data-act="load">${I('folder')} MUAT DATA (${saves.length})</button></div>`, {
     back,
     new: () => ({ ml: mlNew, bal: balNew, league: leagueNew })[mode](),
     load: () => loadList(mode, back),
@@ -319,14 +320,14 @@ function seasonHub(save) {
     <div class="hub"><div class="hubinfo">${chip(getTeam(me))}<b>${esc(teamName(me))}</b><span>${esc(L.name)} · Musim ${d.season} (20${26 + d.season - 1}/${27 + d.season - 1})</span>
     <span>Pekan ${Math.min(d.week + 1, d.fixtures.length)}/${d.fixtures.length} · Posisi ${pos}${d.budget != null ? ` · Dana ${fmtM(d.budget)}` : ''}</span></div>
     ${bp ? `<div class="pcard"><b>${esc(bp.full || bp.name)}</b><span>${bp.pos} · OVR <b>${Math.round(bp.ovr)}</b> · Usia ${bp.age}</span><span>Gol ${d.career.goals} · Assist ${d.career.assists} · Laga ${d.career.apps} · Rating ${(d.career.ratingSum / Math.max(1, d.career.apps)).toFixed(1)}</span></div>` : ''}
-    ${done ? `<button class="big" data-act="endseason">🏁 AKHIRI MUSIM</button>` : `<div class="next">Berikutnya: <b>${esc(teamName(fx[0]))}</b> vs <b>${esc(teamName(fx[1]))}</b></div>
+    ${done ? `<button class="big" data-act="endseason">${I('finish')} AKHIRI MUSIM</button>` : `<div class="next">Berikutnya: <b>${esc(teamName(fx[0]))}</b> vs <b>${esc(teamName(fx[1]))}</b></div>
     <div class="two"><button class="big" data-act="play">▶ MAINKAN</button><button class="big alt" data-act="sim">⏩ SIMULASI</button></div>`}
     <div class="grid sm">
-      <div class="card" data-act="table">📋 Klasemen</div><div class="card" data-act="results">📅 Hasil</div>
-      <div class="card" data-act="squad">👥 Skuad</div><div class="card" data-act="scorers">⚽ Top Skor</div>
-      ${save.mode === 'ml' ? `<div class="card" data-act="market">💰 Transfer</div>` : ''}
-      ${isBal ? `<div class="card" data-act="train">🏋️ Latihan</div>` : ''}
-      <div class="card" data-act="savequit">💾 Simpan & Keluar</div></div></div>`, {
+      <div class="card" data-act="table">${I('list')} Klasemen</div><div class="card" data-act="results">${I('calendar')} Hasil</div>
+      <div class="card" data-act="squad">${I('users')} Skuad</div><div class="card" data-act="scorers">${I('ball')} Top Skor</div>
+      ${save.mode === 'ml' ? `<div class="card" data-act="market">${I('money')} Transfer</div>` : ''}
+      ${isBal ? `<div class="card" data-act="train">${I('dumbbell')} Latihan</div>` : ''}
+      <div class="card" data-act="savequit">${I('save')} Simpan & Keluar</div></div></div>`, {
     back: () => { SV.writeSave(save); modeMenu(save.mode); },
     play: () => {
       const userSide = fx[0] === me ? 0 : 1;
@@ -389,7 +390,7 @@ function growPlayer(P, g) {
   P.ovr = clamp(P.ovr + g, 40, P.potential || 95);
   const diff = Math.round(P.ovr) - before;
   if (diff) for (const k in P.attrs) if (k !== 'gk' || P.pos === 'GK') P.attrs[k] = clamp(P.attrs[k] + diff, 20, 99);
-  if (diff > 0) toast(`OVR naik → ${Math.round(P.ovr)}!`);
+  if (diff > 0) toast(`OVR naik ke ${Math.round(P.ovr)}!`);
 }
 
 function endSeason(save) {
@@ -419,7 +420,7 @@ function endSeason(save) {
     const cand = Object.values(DB.teams).filter((t) => t.id !== d.teamId && Math.abs(t.rating - P.ovr) < 6 && t.rating >= getTeam(d.teamId).rating - 2);
     cand.sort(() => Math.random() - 0.5);
     offers = cand.slice(0, 3).map((t) => t.id);
-    if (P.ovr >= 78) extra.push('🏳️ Kamu dipanggil ke tim nasional!');
+    if (P.ovr >= 78) extra.push(`${I('flag')} Kamu dipanggil ke tim nasional!`);
   }
   d.leagueId = newLeague;
   d.season++;
@@ -427,8 +428,8 @@ function endSeason(save) {
   C.newSeason(d);
   SV.writeSave(save);
   view(`${header('Akhir Musim ' + (d.season - 1))}<div class="panel">
-    <p>🏆 Juara: <b>${esc(teamName(champ))}</b></p><p>Posisi timmu: <b>${pos}</b></p>
-    ${notes.map((n) => `<p class="hint">${esc(n)}</p>`).join('')}${extra.map((n) => `<p>${esc(n)}</p>`).join('')}</div>
+    <p>${I('trophy')} Juara: <b>${esc(teamName(champ))}</b></p><p>Posisi timmu: <b>${pos}</b></p>
+    ${notes.map((n) => `<p class="hint">${esc(n)}</p>`).join('')}${extra.map((n) => `<p>${n}</p>`).join('')}</div>
     ${offers.length ? `<h3>Tawaran Transfer</h3><div class="list">${offers.map((id) => `<div class="li" data-act="accept" data-arg="${id}">${chip(getTeam(id))}<b>${esc(teamName(id))}</b><span>${esc(DB.leagues[getTeam(id).league].name)} · Terima</span></div>`).join('')}</div>` : ''}
     <button class="big" data-act="ok">LANJUT KE MUSIM BARU ▶</button>`, {
     ok: () => seasonHub(save),
@@ -611,7 +612,7 @@ function cupsMenu() {
   const saves = SV.listSaves('cup');
   view(`${header('Piala Kontinental', true)}<div class="list">
     ${CUPS.map((c) => `<div class="li cup" style="background:linear-gradient(90deg,${c.color},transparent)" data-act="new" data-arg="${c.id}"><b>${esc(c.name)}</b><span>${c.short} · Game Baru</span></div>`).join('')}
-    <div class="li" data-act="load"><b>📂 Muat Data Piala (${saves.length})</b></div></div>`, {
+    <div class="li" data-act="load"><b>${I('folder')} Muat Data Piala (${saves.length})</b></div></div>`, {
     back: home,
     new: (id) => {
       const cup = CUPS.find((c) => c.id === id);
@@ -626,11 +627,11 @@ function cupsMenu() {
 function nationsMenu() {
   const asia = ['IDN', 'JPN', 'KOR', 'KSA', 'IRN', 'AUS', 'QAT', 'UZB', 'THA', 'VIE', 'MAS', 'CHN', 'IND', 'IRQ', 'JOR', 'BHR'];
   view(`${header('Negara', true)}<div class="list">
-    <div class="li" data-act="friendly"><b>🤝 Laga Persahabatan</b><span>Pilih dua tim nasional</span></div>
-    <div class="li" data-act="wc"><b>🌍 Piala Dunia GBL</b><span>32 negara</span></div>
-    <div class="li" data-act="ac"><b>🌏 Piala Asia GBL</b><span>16 negara Asia</span></div>
-    <div class="li" data-act="aff"><b>🏝️ Piala Asia Tenggara</b><span>8 negara (dengan undangan)</span></div>
-    <div class="li" data-act="load"><b>📂 Muat Data Turnamen (${SV.listSaves('nation').length})</b></div></div>`, {
+    <div class="li" data-act="friendly"><b>${I('handshake')} Laga Persahabatan</b><span>Pilih dua tim nasional</span></div>
+    <div class="li" data-act="wc"><b>${I('globe')} Piala Dunia GBL</b><span>32 negara</span></div>
+    <div class="li" data-act="ac"><b>${I('globe')} Piala Asia GBL</b><span>16 negara Asia</span></div>
+    <div class="li" data-act="aff"><b>${I('island')} Piala Asia Tenggara</b><span>8 negara (dengan undangan)</span></div>
+    <div class="li" data-act="load"><b>${I('folder')} Muat Data Turnamen (${SV.listSaves('nation').length})</b></div></div>`, {
     back: home,
     friendly: () => {
       const list = NATIONS.map((n) => 'NAT_' + n.code);
@@ -658,11 +659,11 @@ function cupHub(save) {
   const stageName = cup.stage === 'group' ? `Fase Grup · Matchday ${cup.matchday + 1}` : cup.stage === 'ko' ? C.KO_NAMES[cup.ko.length * 2] || 'Gugur' : 'Selesai';
   const myGroup = cup.groups.find((g) => g.ids.includes(me));
   view(`${header(d.cupName, true)}<div class="hub"><div class="hubinfo">${chip(getTeam(me))}<b>${esc(teamName(me))}</b><span>${stageName}</span></div>
-    ${cup.stage === 'done' ? `<div class="panel center"><h2>🏆 Juara: ${esc(teamName(cup.winner))}</h2>${cup.winner === me ? '<p>SELAMAT! Kamu juara!</p>' : ''}</div>` : ''}
+    ${cup.stage === 'done' ? `<div class="panel center"><h2>${I('trophy')} Juara: ${esc(teamName(cup.winner))}</h2>${cup.winner === me ? '<p>SELAMAT! Kamu juara!</p>' : ''}</div>` : ''}
     ${out && cup.stage !== 'done' ? `<p class="center">Timmu tersingkir.</p><button class="big alt" data-act="simall">⏩ Simulasikan sampai selesai</button>` : ''}
     ${fx ? `<div class="next">Berikutnya: <b>${esc(teamName(fx[0]))}</b> vs <b>${esc(teamName(fx[1]))}</b></div><div class="two"><button class="big" data-act="play">▶ MAINKAN</button><button class="big alt" data-act="sim">⏩ SIMULASI</button></div>` : ''}
     ${myGroup ? `<h3>Grup Kamu</h3><table class="tbl"><tr><th>Tim</th><th>M</th><th>SG</th><th>Poin</th></tr>${C.sortTable(myGroup.table).map((r) => `<tr class="${r.id === me ? 'me' : ''}"><td>${esc(teamName(r.id))}</td><td>${r.p}</td><td>${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join('')}</table>` : ''}
-    <div class="grid sm"><div class="card" data-act="groups">📋 Semua Grup</div><div class="card" data-act="last">📅 Hasil Terakhir</div><div class="card" data-act="savequit">💾 Simpan & Keluar</div></div></div>`, {
+    <div class="grid sm"><div class="card" data-act="groups">${I('list')} Semua Grup</div><div class="card" data-act="last">${I('calendar')} Hasil Terakhir</div><div class="card" data-act="savequit">${I('save')} Simpan & Keluar</div></div></div>`, {
     back: () => { SV.writeSave(save); save.mode === 'cup' ? cupsMenu() : nationsMenu(); },
     play: () => preMatch({ home: fx[0], away: fx[1], userSide: fx[0] === me ? 0 : 1, ctx: d.ctx, formation: d.formation, knockout: cup.stage === 'ko', title: `${d.cupName} — ${stageName}`, onFormation: (f) => { d.formation = f; },
       onEnd: (res) => { const r = res.score.slice(0, 2); if (res.pens) r.pens = res.pens; C.cupStep(cup, me, r, d.ctx); SV.writeSave(save); cupHub(save); } }, () => cupHub(save)),
@@ -704,9 +705,9 @@ function dataMenu() {
   view(`${header('Data & Backup', true)}<div class="panel">
     <p>Semua progres disimpan otomatis setelah setiap laga & aksi. Jumlah data tersimpan: <b>${st.saves.length}</b> (tanpa batas slot).</p>
     <p class="hint">Data tetap aman saat update aplikasi (APK ditandatangani kunci yang sama). Untuk ekstra aman, buat file backup.</p>
-    <button class="big" data-act="exp">📤 Buat File Backup</button>
-    <label class="big alt filebtn">📥 Pulihkan dari File Backup<input type="file" id="imp" accept=".json,application/json"></label>
-    <button class="big alt" data-act="paste">📋 Pulihkan dari Teks</button></div>
+    <button class="big" data-act="exp">${I('upload')} Buat File Backup</button>
+    <label class="big alt filebtn">${I('download')} Pulihkan dari File Backup<input type="file" id="imp" accept=".json,application/json"></label>
+    <button class="big alt" data-act="paste">${I('list')} Pulihkan dari Teks</button></div>
     <h3>Semua Data</h3><div class="list">${st.saves.map((s) => `<div class="li"><div class="grow" data-act="open" data-arg="${s.id}"><b>${esc(s.name)}</b><span>${MODE_NAMES[s.mode]} · ${new Date(s.updated).toLocaleString('id-ID')}</span></div><button class="del" data-act="del" data-arg="${s.id}">Hapus</button></div>`).join('')}</div>`, {
     back: home,
     exp: () => { const r = SV.exportBackup(); toast('Backup tersimpan: ' + r.where, 4000); },

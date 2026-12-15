@@ -283,6 +283,44 @@ CLIPS.append(make_clip('jump', 'data/013/13_39.bvh', 0.3, 2.3, fps=30, ground=Fa
 CLIPS.append(make_clip('celebrate', 'data/118/118_01.bvh', 0.0, 3.0, fps=30, ground=False))
 CLIPS.append(make_clip('stumble', 'data/022/22_12.bvh', 0.5, 3.5, fps=30, ground=False))
 
+CLIPS.append(make_clip('wave', 'data/141/141_16.bvh', 0.0, 2.45, fps=30, ground=True))
+CLIPS.append(make_clip('highfive', 'data/141/141_22.bvh', 0.0, 1.6, fps=30, ground=True))
+
+def variant(src, name, over, root_dy=0.0, t0=None, t1=None):
+    """turunan klip: rotasi tambahan (lokal) per tulang; over[b] = fungsi(u 0..1) -> (x,y,z) radian"""
+    c = next(k for k in CLIPS if k['name'] == src)
+    n = len(c['times'])
+    i0 = 0 if t0 is None else int(t0 * 30); i1 = n if t1 is None else min(n, int(t1 * 30))
+    sl = slice(i0, i1)
+    rot = {b: c['rot'][b][sl].copy() for b in BONES}
+    u = np.linspace(0, 1, i1 - i0)
+    for b, f in over.items():
+        e = np.array([f(x) for x in u])
+        q = (R.from_quat(rot[b]) * R.from_euler('xyz', e)).as_quat()
+        for k in range(1, len(q)):
+            if np.dot(q[k], q[k - 1]) < 0: q[k] = -q[k]
+        rot[b] = q.astype(np.float32)
+    root = c['root'][sl].copy(); root[:, 1] += root_dy
+    times = (np.arange(i1 - i0) / 30).astype(np.float32)
+    d = dict(name=name, speed=c['speed'], peak=c['peak'] - i0 / 30, times=times, rot=rot, root=root)
+    CLIPS.append(d)
+    return d
+
+# dribel: badan condong, kepala menunduk ke bola, lengan lebih lebar untuk keseimbangan
+DRIB = {'spine04': lambda u: (0.16, 0, 0), 'spine02': lambda u: (0.12, 0, 0), 'neck01': lambda u: (0.22, 0, 0), 'head': lambda u: (0.18, 0, 0),
+        'upperarm01.L': lambda u: (0, 0, 0.22), 'upperarm01.R': lambda u: (0, 0, -0.22),
+        'upperleg01.L': lambda u: (-0.06, 0, 0), 'upperleg01.R': lambda u: (-0.06, 0, 0),
+        'lowerleg01.L': lambda u: (0.12, 0, 0), 'lowerleg01.R': lambda u: (0.12, 0, 0)}
+variant('jog', 'dribble', DRIB, root_dy=-0.03)
+variant('run', 'dribblefast', {k: (lambda f: (lambda u: tuple(0.8 * x for x in f(u))))(f) for k, f in DRIB.items()}, root_dy=-0.025)
+# sundulan: lompat + sentakan leher/badan ke depan di puncak
+jp = next(k for k in CLIPS if k['name'] == 'jump')['peak']
+def flick(a, c=0.5, w=0.12):
+    return lambda u: (a * (-0.6 * np.exp(-((u - c + 0.12) / w) ** 2) + np.exp(-((u - c) / (w * 0.7)) ** 2)), 0, 0)
+variant('jump', 'header', {'neck01': flick(0.55), 'head': flick(0.45), 'spine02': flick(0.35), 'spine04': flick(0.2),
+                           'upperarm01.L': lambda u: (0, 0, 0.6 * np.sin(np.pi * u)), 'upperarm01.R': lambda u: (0, 0, -0.6 * np.sin(np.pi * u))},
+        t0=max(0, jp - 0.75), t1=jp + 0.65)
+
 # ------------------------------------------------------------------ GLB writer
 class GLTF:
     def __init__(self):
@@ -386,6 +424,14 @@ for p in parts:
     root_children.append(len(g.j['nodes']) - 1)
 g.j['nodes'].append(dict(name='Player', children=root_children))
 g.j['scenes'][0]['nodes'] = [len(g.j['nodes']) - 1]
+# penonton low-poly (scene kedua)
+FP = M['fan__pos'].astype(np.float32); FI = M['fan__idx'].astype(np.uint16)
+fan_prim = dict(attributes=dict(POSITION=g.acc(FP, 'VEC3', 34962, minmax=True), NORMAL=g.acc(vnormals(FP, FI.astype(np.int64)), 'VEC3', 34962),
+                                _PART=g.acc(M['fan__part'].astype(np.float32), 'SCALAR', 34962), _ARM=g.acc(M['fan__arm'].astype(np.float32), 'SCALAR', 34962)),
+                indices=g.acc(FI.reshape(-1), 'SCALAR', 34963))
+g.j['meshes'].append(dict(name='fan', primitives=[fan_prim]))
+g.j['nodes'].append(dict(name='fan', mesh=len(g.j['meshes']) - 1))
+g.j['scenes'].append(dict(nodes=[len(g.j['nodes']) - 1]))
 
 for c in CLIPS:
     tacc = g.acc(c['times'], 'SCALAR', minmax=True)

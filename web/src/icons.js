@@ -1,5 +1,16 @@
 // GBL27 — set ikon SVG (garis, ikut warna teks). by OSCAR
 const P = {
+  var: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M7 8l2.5 5L12 8M14 13l1.5-5 1.5 5M14.6 11h1.8"/>',
+  tv: '<rect x="3" y="5" width="18" height="13" rx="1.5"/><path d="M8 21h8"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/>',
+  face: '<circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01M8.5 15c2 2 5 2 7 0"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-6-6-9 9"/>',
+  contract: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 9h6M9 13h6M9 17c1-2 2 1 3-1s2 1 3 0"/>',
+  bus: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M3 11h18M7 17v3M17 17v3M7 8h3M14 8h3"/>',
+  fight: '<path d="M5 12l4-4 3 3M19 12l-4-4-3 3M7 18l5-5 5 5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  scout: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
   ball: '<circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/><path d="M12 3v4M16 10l4.5-1.5M14.5 14.5l2.5 4M9.5 14.5L7 18.5M8 10L3.5 8.5"/>',
   star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9 17h6"/>',
@@ -57,4 +68,13 @@ export function I(name, cls = '') {
 // kartu kuning/merah berwarna penuh
 export function cardIcon(red) {
   return `<svg class="ico card" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="16" rx="1.5" transform="rotate(12 12 11)" fill="${red ? '#e53935' : '#ffd600'}" stroke="#000" stroke-opacity=".35"/></svg>`;
+}
+
+// ikon sebagai gambar (untuk digambar di kanvas 3D)
+export function iconImage(name, color = '#fff', size = 256, sw = 1.6) {
+  const p = P[name] || P.info;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  return img;
 }

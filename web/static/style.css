@@ -164,3 +164,144 @@ label{display:block;margin:10px 0 5px;font-size:13px;opacity:.85}
 .hud .ftb{display:flex;gap:10px}
 .hud .ftb button{flex:1;padding:11px;border-radius:9px;border:0;font-weight:800;font-size:14px}
 .hud .ftb .hl{background:#2a4bb0;color:#fff}.hud .ftb .go{background:linear-gradient(90deg,#ff7a18,#ffd23f);color:#1a1000}
+
+/* ================= GBL27 v1.0.5 — tema tombol hitam-putih, lobi, loading, cutscene, studio, VAR ================= */
+#stage{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0;background:#000}
+#stage.hidden{display:none}
+#app{z-index:1}
+#app.onstage{background:transparent}
+#app.onstage::before{display:none}
+.hidden{display:none!important}
+/* tombol: tanpa warna, standar hitam/putih */
+button{background:#0d0d0d;border:1px solid #f2f2f2;color:#f2f2f2;border-radius:6px}
+button.on{background:#f2f2f2;border-color:#f2f2f2;color:#0d0d0d}
+button.big,.big{background:#f2f2f2;color:#0d0d0d;border:1px solid #f2f2f2;border-radius:6px;box-shadow:none;letter-spacing:1.5px}
+button.big.alt,.big.alt{background:#0d0d0d;color:#f2f2f2}
+button.big:active,.big:active{background:#bdbdbd}
+button.del{background:#0d0d0d;border-color:#9a9a9a;color:#ddd}
+button.mini{background:#0d0d0d}
+.card{background:#111;border:1px solid #3a3a3a}
+.card:active,.li:active{background:#2a2a2a}
+.li{background:rgba(12,12,12,.92);border:1px solid #2e2e2e}
+.li .rt,.pl .ov{background:#f2f2f2;color:#0d0d0d}
+.panel{background:rgba(10,10,10,.86);border:1px solid #333}
+.tile{background:#111!important;border:1px solid #3a3a3a}
+.toast{background:#f2f2f2;color:#0d0d0d;border-radius:6px}
+.logo span{color:#f2f2f2;-webkit-text-stroke:0}
+.hdr .back{background:transparent}
+.pcard{background:#0d0d0d;border:1px solid #f2f2f2}
+.bar i{background:#f2f2f2}
+.pl.me{background:#333}
+.pl.sel{outline-color:#f2f2f2}
+.tbl tr.me td{background:rgba(255,255,255,.14)}
+.hud .hb,.hud .wskip,.hud .pbox,.hud .ftbox{background:rgba(0,0,0,.82);border-color:#f2f2f2}
+.hud .msg{background:#f2f2f2;color:#0d0d0d;border-radius:3px}
+.hud .clk{color:#fff}
+.hud .power i{background:#f2f2f2}
+.hud .stam i{background:#f2f2f2}
+.hud .ftsc span{background:#f2f2f2;color:#0d0d0d}
+/* tombol kontrol in-game: hitam transparan + garis putih */
+.b-shoot,.b-pass,.b-through,.b-sprint,.b-press,.ctrl.def .b-shoot{background:rgba(0,0,0,.7)!important;border:2px solid rgba(255,255,255,.85)!important;color:#fff!important;box-shadow:none!important}
+.ctrl button:active,.ctrl .on{background:rgba(255,255,255,.85)!important;color:#000!important}
+.stickknob{background:rgba(255,255,255,.7)}
+
+/* ---------- loading screen ---------- */
+.loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#050505;overflow:hidden}
+.loading .ld-pitch{position:absolute;inset:-20%;background:repeating-linear-gradient(90deg,#0c1a0f 0 70px,#0f2213 70px 140px);transform:perspective(600px) rotateX(58deg) translateY(18%);opacity:.75;animation:ldp 9s linear infinite}
+.loading .ld-pitch::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,transparent 30%,#050505 75%)}
+@keyframes ldp{from{background-position:0 0}to{background-position:280px 0}}
+.loading .logo{position:relative;font-size:64px;font-weight:900;font-style:italic;letter-spacing:2px}
+.loading .ld-ball{position:relative;width:44px;height:44px;animation:ldb 1s cubic-bezier(.3,0,.7,1) infinite alternate}
+.loading .ld-ball svg{width:44px;height:44px}
+@keyframes ldb{from{transform:translateY(-14px) rotate(0)}to{transform:translateY(10px) rotate(200deg)}}
+.loading .ld-bar{position:relative;width:min(520px,70vw);height:6px;background:#222;border-radius:3px;overflow:hidden}
+.loading .ld-bar i{display:block;height:100%;width:0;background:#f2f2f2}
+.loading .ld-txt{position:relative;font-size:14px;letter-spacing:1px;color:#ddd}
+.loading .ld-txt.tap{font-size:18px;font-weight:900;color:#fff;animation:blink 1.1s ease-in-out infinite}
+@keyframes blink{50%{opacity:.35}}
+.loading .ld-tip{position:relative;font-size:12px;color:#9a9a9a;max-width:70vw;text-align:center}
+.loading .credit{position:absolute;bottom:10px;left:0;right:0;text-align:center;font-size:12px;color:#888}
+
+/* ---------- lobi ---------- */
+.screen.lbs{padding:0;max-width:none;height:100%}
+.lb{position:fixed;inset:0;pointer-events:none}
+.lb>*{pointer-events:auto}
+.lb-top{position:absolute;left:18px;right:18px;top:12px;display:flex;align-items:center;justify-content:space-between}
+.lb-top .logo.sm{font-size:30px;margin:0;font-style:italic;font-weight:900;text-shadow:0 2px 10px #000}
+.lb-ic{display:flex;gap:8px}
+.lb-ic button{width:42px;height:42px;padding:8px;background:rgba(0,0,0,.55)}
+.lb-ic svg{width:22px;height:22px}
+.lb-menu{position:absolute;left:0;top:64px;bottom:34px;width:min(300px,38vw);overflow-y:auto;padding:6px 0 6px 14px;background:linear-gradient(90deg,rgba(0,0,0,.82),rgba(0,0,0,.55) 80%,transparent);display:flex;flex-direction:column;gap:3px}
+.lb-it{display:flex;align-items:center;gap:12px;padding:10px 14px;font-weight:800;font-size:15px;letter-spacing:.5px;text-transform:uppercase;color:#cfcfcf;cursor:pointer;border-left:3px solid transparent;transition:.15s}
+.lb-it svg{width:20px;height:20px;flex:none}
+.lb-it.on{color:#0d0d0d;background:#f2f2f2;border-left-color:#f2f2f2}
+.lb-it:active{background:rgba(255,255,255,.3)}
+.lb-info{position:absolute;right:20px;bottom:40px;width:min(360px,40vw);padding:14px 16px;background:rgba(0,0,0,.66);border-left:3px solid #f2f2f2}
+.lb-t{font-size:24px;font-weight:900;text-transform:uppercase;letter-spacing:1px}
+.lb-d{font-size:13px;color:#cfcfcf;margin:4px 0 10px}
+.lb-go{width:100%;padding:11px;font-weight:900;letter-spacing:1.5px;background:#f2f2f2;color:#0d0d0d;display:flex;gap:8px;align-items:center;justify-content:center}
+.lb-go svg{width:18px;height:18px}
+.lb-by{position:absolute;right:18px;bottom:10px;font-size:12px;color:#bbb}
+.onstage .credit{display:none}
+
+/* ---------- cutscene ---------- */
+.cs{position:fixed;inset:0;z-index:40;pointer-events:none;transition:opacity .35s}
+.cs.out{opacity:0}
+.cs>*{pointer-events:auto}
+.csbar{position:absolute;left:0;right:0;height:9vh;background:#000}
+.csbar.top{top:0}.csbar.bot{bottom:0}
+.cstitle{position:absolute;left:5vw;top:13vh;font-size:clamp(20px,4vw,40px);font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:1px;text-shadow:0 3px 14px #000;opacity:0;transform:translateX(-30px);transition:.5s}
+.cstitle.on{opacity:1;transform:none}
+.cstitle small{display:block;font-size:.45em;font-style:normal;letter-spacing:3px;color:#ddd}
+.cssub{position:absolute;left:50%;bottom:11vh;transform:translateX(-50%);max-width:80vw;text-align:center;font-size:clamp(13px,1.9vw,18px);text-shadow:0 2px 6px #000,0 0 2px #000}
+.cssub b{display:block;font-size:.75em;letter-spacing:2px;color:#cfcfcf;text-transform:uppercase}
+.csflash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.csflash.on{opacity:.9;transition:none}
+.csskip{position:absolute;right:14px;top:calc(9vh + 10px);background:rgba(0,0,0,.6);font-size:13px;display:flex;gap:6px;align-items:center}
+.csskip svg{width:16px;height:16px}
+.cspanel{position:absolute;left:50%;top:calc(9vh + 54px);transform:translateX(-50%);width:min(560px,90vw);background:rgba(0,0,0,.86);border:1px solid #f2f2f2;padding:14px 16px}
+.ngtitle{font-size:15px;margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ngtitle svg{width:18px;height:18px}.ngtitle small{color:#aaa}
+.ngrow{display:flex;gap:12px;align-items:center}.ngrow input{flex:1;accent-color:#fff}.ngrow b{min-width:90px;text-align:right;font-size:18px}
+.ngbtn{display:flex;gap:10px;margin-top:12px}.ngbtn button{flex:1;padding:11px;font-weight:800;display:flex;gap:6px;align-items:center;justify-content:center}
+.ngbtn button:first-child{background:#f2f2f2;color:#0d0d0d}
+.ngbtn svg{width:16px;height:16px}
+
+/* ---------- studio wajah & pembuatan pemain ---------- */
+.pv{background:radial-gradient(circle at 50% 30%,#3a3a3a,#0a0a0a)}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin:8px 0}
+.th{position:relative;aspect-ratio:1/1.18;border:1px solid #444;border-radius:6px;overflow:hidden;cursor:pointer;background:#111;display:flex;flex-direction:column}
+.th img{width:100%;flex:1;object-fit:cover;min-height:0;background:#222}
+.th .th0{flex:1;display:flex;align-items:center;justify-content:center}.th .th0 svg{width:34px;height:34px;opacity:.6}
+.th span{font-size:10px;text-align:center;padding:3px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th.on{border:2px solid #fff;box-shadow:0 0 0 2px #000 inset}
+.th.on span{background:#f2f2f2;color:#0d0d0d;font-weight:800}
+.th.up{align-items:center;justify-content:center;gap:4px;border-style:dashed}.th.up svg{width:28px;height:28px}
+.th.up input{display:none}
+.thx{position:absolute;top:3px;right:3px;padding:3px;width:24px;height:24px;background:rgba(0,0,0,.7)}.thx svg{width:14px;height:14px}
+.seg.wrap{flex-wrap:wrap}
+.two{display:flex;gap:8px}.two>*{flex:1}
+.two button{display:flex;gap:6px;align-items:center;justify-content:center}
+.two button svg{width:16px;height:16px}
+
+/* ---------- Become a Legend hub ---------- */
+.pcard.big2{gap:5px}
+.numb{background:#f2f2f2;color:#0d0d0d;padding:0 6px;border-radius:3px;font-weight:900}
+.trust{display:flex;align-items:center;gap:8px;font-size:12px}.trust .bar{max-width:220px}
+.role{margin:10px 0;padding:10px 12px;border:1px solid #f2f2f2;font-size:14px}
+.role.r-start{background:#f2f2f2;color:#0d0d0d}
+.role.r-sub{background:#1a1a1a}
+.role.r-out{background:#000;border-style:dashed;color:#bbb}
+
+/* ---------- VAR & papan tambahan waktu ---------- */
+.hud .varb{position:absolute;left:50%;top:58px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:#000;border:2px solid #fff;padding:8px 16px 12px;min-width:min(420px,80vw);animation:varin .35s ease-out}
+@keyframes varin{from{opacity:0;transform:translate(-50%,-14px)}}
+.hud .varb-i svg{width:38px;height:38px}
+.hud .varb-t{display:flex;flex-direction:column;flex:1}
+.hud .varb-t b{font-size:20px;letter-spacing:3px}
+.hud .varb-t span{font-size:13px;color:#ddd}
+.hud .varb-bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:#333}.hud .varb-bar i{display:block;height:100%;background:#fff;transition:width .3s}
+.hud .addb{position:absolute;left:14px;top:52px;background:#000;border:2px solid #fff;padding:4px 14px;text-align:center;animation:varin .35s}
+.hud .addb small{display:block;font-size:9px;letter-spacing:1px;color:#ccc}
+.score,.vsx{color:#fff!important}
+.hud .addb b{font-size:30px;font-weight:900;font-family:ui-monospace,monospace;color:#fff;text-shadow:0 0 8px rgba(255,255,255,.6)}

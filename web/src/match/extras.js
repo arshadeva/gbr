@@ -233,6 +233,7 @@ export function installExtras(Match, Ent) {
     const lin = o.spot.x > 0 ? this.linA : this.linB;
     if (lin) lin.h.play('wave', 2.2);
     this.msgIcon(I('offside'), `OFFSIDE! ${o.e.p.name}`, 2);
+    this.say && this.say('offside', true);
     const spot = new V3(clamp(o.spot.x, -PITCH.HL + 2, PITCH.HL - 2), 0, clamp(o.spot.z, -PITCH.HW + 1, PITCH.HW - 1));
     this.stopThen('OFFSIDE', 3.2, () => this.startRestart('free', def, spot), 'offside', true);
   };

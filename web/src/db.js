@@ -124,6 +124,7 @@ export function applyEdits() {
   for (const id in E.teamNames) if (DB.teams[id]) DB.teams[id].name = E.teamNames[id];
   for (const id in E.playerNames) if (DB.players[id]) DB.players[id].name = E.playerNames[id];
   for (const id in E.transfers) if (DB.players[id] && DB.teams[E.transfers[id]]) DB.players[id].team = E.transfers[id];
+  for (const id in E.looks || {}) if (DB.players[id]) DB.players[id].look = { ...DB.players[id].look, ...E.looks[id] };
   teamIndex = null;
 }
 

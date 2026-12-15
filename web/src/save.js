@@ -2,7 +2,7 @@
 const KEY = 'gbl27_data_v1';
 const VERSION = 1;
 
-function blank() { return { v: VERSION, saves: [], settings: {}, edits: { teamNames: {}, playerNames: {}, transfers: {} } }; }
+function blank() { return { v: VERSION, saves: [], settings: {}, edits: { teamNames: {}, playerNames: {}, transfers: {}, looks: {} } }; }
 
 let store = null;
 
@@ -60,7 +60,7 @@ export function importBackup(text, mergeMode = 'merge') {
   if (mergeMode === 'replace') { store = incoming; }
   else {
     for (const s of incoming.saves) if (!st.saves.find((x) => x.id === s.id)) st.saves.push(s);
-    st.edits = { teamNames: { ...st.edits.teamNames, ...incoming.edits.teamNames }, playerNames: { ...st.edits.playerNames, ...incoming.edits.playerNames }, transfers: { ...st.edits.transfers, ...incoming.edits.transfers } };
+    st.edits = { teamNames: { ...st.edits.teamNames, ...incoming.edits.teamNames }, playerNames: { ...st.edits.playerNames, ...incoming.edits.playerNames }, transfers: { ...st.edits.transfers, ...incoming.edits.transfers }, looks: { ...(st.edits.looks || {}), ...(incoming.edits.looks || {}) } };
     st.settings = { ...incoming.settings, ...st.settings };
   }
   persist();

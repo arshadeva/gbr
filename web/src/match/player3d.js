@@ -4,14 +4,17 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SKIN_TONES, HAIR_COLORS } from '../names.js';
+import { customTex, onTexReady } from '../custom.js';
 
 let ASSET = null;
 let loading = null;
 
+let progressCb = null;
 function fetchBuf(url) {
   return new Promise((res, rej) => {
     const x = new XMLHttpRequest();
     x.open('GET', url, true);
+    x.onprogress = (e) => { if (progressCb) progressCb(e.total ? e.loaded / e.total : Math.min(0.95, e.loaded / 12.5e6)); };
     x.responseType = 'arraybuffer';
     x.onload = () => (x.status === 200 || x.status === 0) && x.response && x.response.byteLength > 1000 ? res(x.response) : rej(new Error('glb ' + x.status));
     x.onerror = () => rej(new Error('glb net'));
@@ -22,7 +25,8 @@ function fetchBuf(url) {
 export function playerAssetReady() { return !!ASSET; }
 export function fanGeometry() { return ASSET ? ASSET.fan : null; }
 
-export function loadPlayerAsset() {
+export function loadPlayerAsset(onProgress) {
+  if (onProgress) progressCb = onProgress;
   if (ASSET) return Promise.resolve(ASSET);
   if (loading) return loading;
   loading = fetchBuf('player.glb')
@@ -53,8 +57,8 @@ export function loadPlayerAsset() {
 
 // ===== tekstur kit HD (UV silinder: u=0/1 depan tengah, u=0.5 punggung, v=0 bahu, v=1 ujung baju) =====
 const texCache = new Map();
-function kitTexture(kit, num, name, numColor) {
-  const key = `${kit.c1}|${kit.c2}|${kit.pat}|${kit.sleeve}|${num}|${name}|${numColor}`;
+export function kitTexture(kit, num, name, numColor) {
+  const key = `${kit.c1}|${kit.c2}|${kit.pat}|${kit.sleeve}|${num}|${name}|${numColor}|${kit.style || ''}`;
   if (texCache.has(key)) return texCache.get(key);
   const W = 1024, H = 1024;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -73,6 +77,28 @@ function kitTexture(kit, num, name, numColor) {
   // panel samping & kerah
   g.globalAlpha = 0.18; g.fillStyle = '#000'; g.fillRect(W * 0.22, 0, W * 0.06, H); g.fillRect(W * 0.72, 0, W * 0.06, H); g.globalAlpha = 1;
   g.fillStyle = kit.sleeve || c2; g.fillRect(0, 0, W, 16);
+  if (kit.style === 'suit' || kit.style === 'track' || kit.style === 'bib' || kit.style === 'tee') {
+    // jas (kemeja + dasi di depan), jaket latihan, rompi latihan, kaos polos
+    if (kit.style === 'suit') {
+      for (const x0 of [0, W]) {
+        g.fillStyle = '#f2f2f2'; g.beginPath(); g.moveTo(x0 - 70, 0); g.lineTo(x0 + 70, 0); g.lineTo(x0, H * 0.42); g.fill();
+        g.fillStyle = kit.c2; g.beginPath(); g.moveTo(x0 - 14, 20); g.lineTo(x0 + 14, 20); g.lineTo(x0 + 20, H * 0.36); g.lineTo(x0, H * 0.42); g.lineTo(x0 - 20, H * 0.36); g.fill();
+        g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x0 - 3, H * 0.42, 6, H * 0.58);
+      }
+    } else if (kit.style === 'track') {
+      g.fillStyle = kit.c2; g.fillRect(W * 0.3, 0, W * 0.05, H); g.fillRect(W * 0.65, 0, W * 0.05, H);
+      g.fillStyle = 'rgba(255,255,255,0.7)'; for (const x0 of [2, W - 2]) g.fillRect(x0 - 3, 0, 6, H);
+      g.beginPath(); g.arc(W * 0.07, H * 0.2, 22, 0, Math.PI * 2); g.fillStyle = kit.c2; g.fill();
+    } else if (kit.style === 'bib') {
+      g.globalAlpha = 0.18; g.fillStyle = '#000';
+      for (let y = 0; y < H; y += 10) for (let x = (y / 10) % 2 * 5; x < W; x += 10) g.fillRect(x, y, 3, 3);
+      g.globalAlpha = 1;
+    }
+    g.globalAlpha = 0.07; g.fillStyle = '#000'; for (let y = 0; y < H; y += 6) g.fillRect(0, y, W, 2); g.globalAlpha = 1;
+    const tt = new THREE.CanvasTexture(cv); tt.flipY = false; tt.colorSpace = THREE.SRGBColorSpace; tt.anisotropy = 8; tt.wrapS = THREE.RepeatWrapping;
+    texCache.set(key, tt);
+    return tt;
+  }
   // nama & nomor punggung
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = numColor;
   g.font = 'bold 54px Arial'; g.fillText(String(name || '').toUpperCase().slice(0, 12), W / 2, H * 0.17);
@@ -112,38 +138,131 @@ function fabricMat(color, rough = 0.82, rep = 26) {
   });
 }
 
-function skinMat(look, gk) {
-  const key = `skin|${look.skin}|${look.hair}|${look.hairColor}|${look.beard}|${look.face}|${gk ? 1 : 0}`;
-  return cached(key, () => {
+// titik acuan pose-ikat (meter): mata ±0.030 @y1.6476, mulut y1.5767 z0.1526
+const FACE_GLSL = `
+  vec2 faceUV(vec3 p) { return vec2(0.5 + p.x * 6.04, 0.315 + (1.6476 - p.y) * 5.63); }
+`;
+let whiteTex = null;
+function white() { if (!whiteTex) { whiteTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); whiteTex.needsUpdate = true; } return whiteTex; }
+
+function skinMat(look, gk, unique) {
+  const key = `skin|${look.skin}|${look.hair}|${look.hairColor}|${look.beard}|${look.face}|${gk ? 1 : 0}|${look.faceImg || ''}|${look.skinImg || ''}|${look.hairImg || ''}`;
+  const make = () => {
     const skin = new THREE.Color(SKIN_TONES[look.skin] ?? SKIN_TONES[2]);
     const hair = new THREE.Color(HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[0]);
     const lip = skin.clone().lerp(new THREE.Color(look.skin < 3 ? '#b05a50' : '#5a3026'), look.skin < 3 ? 0.45 : 0.35);
     const scalp = { 0: 0.85, 1: 0.6, 2: 0.6, 3: 0.6, 4: 0.6, 5: 0.0, 6: 0.35, 7: 0.6, 8: 0.6 }[look.hair] ?? 0.6;
     const m = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.58, metalness: 0, normalMap: ASSET.tex.skinN, normalScale: new THREE.Vector2(0.12, 0.12) });
+    const faceT = customTex(look.faceImg), skinT = customTex(look.skinImg), hairT = customTex(look.hairImg);
     const U = {
       uMask: { value: ASSET.tex.mask }, uHair: { value: hair }, uLip: { value: lip },
       uBeard: { value: look.beard === 2 ? 0.92 : look.beard === 1 ? 0.5 : 0.08 }, uScalp: { value: scalp },
-      uBrow: { value: 0.85 },
+      uBrow: { value: 0.85 }, uJaw: { value: 0 },
+      uFace: { value: faceT || white() }, uFaceOn: { value: faceT ? 1 : 0 },
+      uSkinT: { value: skinT || white() }, uSkinOn: { value: skinT ? 1 : 0 },
+      uPants: { value: new THREE.Color(0x222222) }, uPantsOn: { value: 0 },
     };
+    m.userData.U = U;
+    // warna kulit badan menyesuaikan foto wajah / tekstur kulit
+    const tone = faceT || skinT;
+    if (tone) onTexReady(tone, (t) => { if (t.userData.avg) { m.color.copy(t.userData.avg); U.uLip.value = t.userData.avg.clone().lerp(new THREE.Color('#a85048'), 0.35); } });
+    if (hairT) onTexReady(hairT, (t) => { if (t.userData.avg) U.uHair.value = t.userData.avg.clone().multiplyScalar(0.8); });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uJaw; attribute vec3 pos0; varying vec3 vBP; varying vec3 vBN;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vBP = pos0; vBN = normal;
+          {
+            float jw = smoothstep(1.5795, 1.5740, pos0.y) * smoothstep(1.500, 1.535, pos0.y) * smoothstep(0.035, 0.075, pos0.z) * smoothstep(0.08, 0.06, abs(pos0.x));
+            float ja = uJaw * 0.11 * jw;
+            vec3 pv = vec3(0.0, 1.615, 0.055);
+            vec3 r = transformed - pv; float c = cos(ja), s = sin(ja);
+            transformed = pv + vec3(r.x, r.y * c - r.z * s, r.y * s + r.z * c);
+          }`);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec3 uHair; uniform vec3 uLip; uniform float uBeard; uniform float uScalp; uniform float uBrow;')
+        .replace('#include <common>', `#include <common>
+          uniform sampler2D uMask; uniform vec3 uHair; uniform vec3 uLip; uniform float uBeard; uniform float uScalp; uniform float uBrow;
+          uniform sampler2D uFace; uniform float uFaceOn; uniform sampler2D uSkinT; uniform float uSkinOn; uniform vec3 uPants; uniform float uPantsOn;
+          varying vec3 vBP; varying vec3 vBN;` + FACE_GLSL)
         .replace('#include <map_fragment>', `#include <map_fragment>
           vec4 mk = texture2D(uMask, vNormalMapUv);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uLip, mk.r * 0.85);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 0.8, clamp(mk.b * uBeard, 0.0, 1.0));
-          diffuseColor.rgb = mix(diffuseColor.rgb, uHair, mk.a * uScalp);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 0.7, mk.g * uBrow);`)
+          float fw = 0.0;
+          if (uFaceOn > 0.5) {
+            vec2 fuv = faceUV(vBP);
+            fw = smoothstep(0.05, 0.4, normalize(vBN).z) * smoothstep(0.5, 0.41, abs(fuv.x - 0.5)) * smoothstep(-0.02, 0.07, fuv.y) * smoothstep(1.0, 0.9, fuv.y) * step(0.0, vBP.z) * step(1.49, vBP.y);
+          }
+          float nf = 1.0 - fw;
+          diffuseColor.rgb = mix(diffuseColor.rgb, uLip, mk.r * 0.85 * nf);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 0.8, clamp(mk.b * uBeard * nf, 0.0, 1.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uHair, mk.a * uScalp * (1.0 - fw * 0.85));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 0.7, mk.g * uBrow * nf);
+          if (uSkinOn > 0.5) {
+            vec3 p = vec3(abs(vBP.x), vBP.y, vBP.z);
+            vec3 A = vec3(0.17, 1.425, 0.018), B = vec3(0.352, 1.216, 0.016), C = vec3(0.49, 1.08, 0.215);
+            vec3 ab = B - A, bc = C - B;
+            float L1 = length(ab), L2 = length(bc);
+            float t1 = clamp(dot(p - A, ab) / (L1 * L1), 0.0, 1.0), t2 = clamp(dot(p - B, bc) / (L2 * L2), 0.0, 1.0);
+            vec3 q1 = A + ab * t1, q2 = B + bc * t2;
+            float d1 = length(p - q1), d2 = length(p - q2);
+            bool s1 = d1 < d2;
+            vec3 ax = normalize(s1 ? ab : bc); vec3 rel = p - (s1 ? q1 : q2);
+            vec3 rf = normalize(cross(ax, vec3(0.0, 0.0, 1.0))); vec3 rf2 = cross(ax, rf);
+            float ang = atan(dot(rel, rf2), dot(rel, rf)) * sign(vBP.x + 1e-5);
+            float along = (s1 ? t1 * L1 : L1 + t2 * L2) / (L1 + L2);
+            float aw = smoothstep(0.08, 0.065, min(d1, d2)) * step(0.16, p.x);
+            vec3 ac = texture2D(uSkinT, vec2(0.417 + 0.176 * (ang / 6.2832 + 0.5), 0.02 + along * 0.96)).rgb;
+            diffuseColor.rgb = mix(diffuseColor.rgb, ac, aw);
+          }
+          if (uFaceOn > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uFace, faceUV(vBP)).rgb, fw);
+          if (uPantsOn > 0.5 && vBP.y < 0.93 && vBP.y > 0.085) diffuseColor.rgb = uPants;`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.35, mk.r);');
     };
-    m.customProgramCacheKey = () => 'gbl27skin';
+    m.customProgramCacheKey = () => 'gbl27skin2';
+    return m;
+  };
+  return unique ? make() : cached(key, make);
+}
+
+// mata: proyeksi foto wajah bila ada
+function eyeMat(look) {
+  const faceT = customTex(look.faceImg);
+  if (!faceT) return cached('eyes', () => new THREE.MeshStandardMaterial({ map: ASSET.tex.eye, roughness: 0.08, metalness: 0 }));
+  return cached('eyesF' + look.faceImg, () => {
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0 });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uFace = { value: faceT };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 pos0; varying vec3 vBP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = pos0;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uFace; varying vec3 vBP;' + FACE_GLSL)
+        .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = texture2D(uFace, faceUV(vBP)).rgb;');
+    };
+    m.customProgramCacheKey = () => 'gbl27eyeF';
     return m;
   });
 }
 
 function hairMat(look) {
-  return cached('hair' + look.hairColor, () => new THREE.MeshStandardMaterial({ color: new THREE.Color(HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[0]).multiplyScalar(1.15), map: ASSET.tex.hair, roughness: 0.55, metalness: 0 }));
+  const hairT = customTex(look.hairImg);
+  if (!hairT) return cached('hair' + look.hairColor, () => new THREE.MeshStandardMaterial({ color: new THREE.Color(HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[0]).multiplyScalar(1.15), map: ASSET.tex.hair, roughness: 0.55, metalness: 0 }));
+  // tekstur upload: proyeksi 3 arah (atas / samping / depan) dari satu gambar
+  return cached('hairT' + look.hairImg, () => {
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, alphaTest: 0.35, side: THREE.DoubleSide });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uHT = { value: hairT };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 pos0; varying vec3 vBP; varying vec3 vBN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = pos0; vBN = normal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uHT; varying vec3 vBP; varying vec3 vBN;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          vec3 hn = abs(normalize(vBN)); hn = hn * hn * hn * hn; hn /= (hn.x + hn.y + hn.z);
+          vec3 r = vBP - vec3(0.0, 1.66, 0.045);
+          vec2 ut = vec2(mix(0.008, 0.477, clamp(r.x / 0.22 + 0.5, 0.0, 1.0)), mix(0.004, 0.6, clamp(0.5 - r.z / 0.25, 0.0, 1.0)));
+          vec2 us = vec2(mix(0.5, 0.995, clamp(0.5 - r.z / 0.26, 0.0, 1.0)), mix(0.0, 0.53, clamp((1.80 - vBP.y) / 0.26, 0.0, 1.0)));
+          vec2 uf = vec2(mix(0.0, 0.56, clamp(r.x / 0.23 + 0.5, 0.0, 1.0)), mix(0.615, 0.995, clamp((1.80 - vBP.y) / 0.25, 0.0, 1.0)));
+          vec4 hc = texture2D(uHT, ut) * hn.y + texture2D(uHT, us) * hn.x + texture2D(uHT, uf) * hn.z;
+          diffuseColor *= hc;`);
+    };
+    m.customProgramCacheKey = () => 'gbl27hairT';
+    return m;
+  });
 }
 
 const HAIR_MESH = { 0: null, 1: 'hair_short', 2: 'hair_medium', 3: 'hair_afro', 4: 'hair_long', 5: null, 6: 'hair_mohawk', 7: 'hair_long', 8: 'hair_curly' };
@@ -166,6 +285,7 @@ function bakedGeo(src, w, key) {
     for (let i = 0; i < pos.length; i++) pos[i] += d[i] * wt;
   }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('pos0', g0.attributes.position);
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7);
   g.__shared = true;
   geoCache.set(k, g);
@@ -189,6 +309,10 @@ function morphWeights(p) {
 const LOCO = [['idle', 0], ['walk', 1.5], ['jog', 3.7], ['run', 5.6], ['sprint', 7.6]];
 const lerpK = (cur, tgt, k, dt) => cur + (tgt - cur) * (1 - Math.exp(-k * dt));
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const CHILD = {};
+for (const sd of ['L', 'R']) Object.assign(CHILD, { ['upperarm01' + sd]: 'lowerarm01' + sd, ['lowerarm01' + sd]: 'wrist' + sd, ['upperleg01' + sd]: 'lowerleg01' + sd, ['lowerleg01' + sd]: 'foot' + sd });
+Object.assign(CHILD, { spine01: 'neck01', neck01: 'head', spine03: 'spine02' });
 
 let blobGeo = null;
 
@@ -211,19 +335,19 @@ export class Player3D {
     const numColor = kit.numColor || '#ffffff';
     const lastName = String(p.name || '').split('. ').pop();
     const mats = {
-      body: skinMat(look, isGK),
-      shirt: cached(`shirt|${kit.c1}|${kit.c2}|${kit.pat}|${kit.sleeve}|${p.num}|${lastName}|${numColor}`, () => {
+      body: skinMat(look, isGK, !!(opts.talk || kit.pants)),
+      shirt: cached(`shirt|${kit.c1}|${kit.c2}|${kit.pat}|${kit.sleeve}|${p.num}|${lastName}|${numColor}|${kit.style || ''}`, () => {
         const n = A.tex.fabricN.clone(); n.repeat.set(30, 30); n.needsUpdate = true;
         return new THREE.MeshStandardMaterial({ map: kitTexture(kit, p.num, lastName, numColor), roughness: 0.8, metalness: 0, normalMap: n, normalScale: new THREE.Vector2(0.25, 0.25) });
       }),
       sleeves: fabricMat(isGK ? kit.c1 : (kit.sleeve || kit.c1)),
       shorts: fabricMat(kit.shorts || '#ffffff'),
       socks: fabricMat(kit.socks || kit.c1, 0.9, 40),
-      boots: cached('boot' + (p.num || 0) % 6, () => new THREE.MeshStandardMaterial({ color: ['#111111', '#f5f5f5', '#ff3d00', '#00b8d4', '#ffd600', '#aa00ff'][(p.num || 0) % 6], roughness: 0.32, metalness: 0.05 })),
-      eyes: cached('eyes', () => new THREE.MeshStandardMaterial({ map: A.tex.eye, roughness: 0.08, metalness: 0 })),
+      boots: cached('boot' + (kit.boots || (p.num || 0) % 6), () => new THREE.MeshStandardMaterial({ color: kit.boots || ['#111111', '#f5f5f5', '#ff3d00', '#00b8d4', '#ffd600', '#aa00ff'][(p.num || 0) % 6], roughness: 0.32, metalness: 0.05 })),
+      eyes: eyeMat(look),
       hair: hairMat(look),
     };
-    const hairName = HAIR_MESH[look.hair] ?? 'hair_short';
+    const hairName = look.hairImg && !HAIR_MESH[look.hair] ? 'hair_short' : (HAIR_MESH[look.hair] ?? 'hair_short');
     this.meshes = [];
     this.bones = {};
     const remove = [];
@@ -265,7 +389,29 @@ export class Player3D {
     this.lean = 0; this.leanX = 0; this.prevSpeed = 0; this.accel = 0;
     this.proc = 0; // bobot overlay prosedural
     this.isGK = isGK;
+    this.skinU = mats.body.userData.U;
+    if (kit.pants && this.skinU) { this.skinU.uPants.value = new THREE.Color(kit.pants); this.skinU.uPantsOn.value = 1; }
+    this.pose = null; this.poseW = 0; this.poseName = null; this.talkUntil = 0; this.jaw = 0; this.clock = 0;
+    if (opts.talk) {
+      // rongga mulut gelap (terlihat saat bicara)
+      const hb = this.bones.head;
+      if (hb) {
+        // posisi rongga mulut dihitung dari matriks bind kerangka (bukan pose diam node)
+        let sk = null; model.traverse((o) => { if (!sk && o.isSkinnedMesh && o.skeleton.bones.includes(hb)) sk = o; });
+        if (sk) {
+          const mp = new THREE.Vector3(0, 1.574, 0.124).applyMatrix4(sk.bindMatrix).applyMatrix4(sk.skeleton.boneInverses[sk.skeleton.bones.indexOf(hb)]);
+          const mo = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 8), cached('mouthIn', () => new THREE.MeshBasicMaterial({ color: 0x1a0806 })));
+          mo.scale.set(1.25, 0.65, 0.9);
+          mo.position.copy(mp);
+          hb.add(mo);
+        }
+      }
+    }
   }
+
+  // bicara: rahang bergerak selama sec detik (perlu opts.talk)
+  talk(sec) { this.talkUntil = this.clock + sec; }
+  setPose(name) { if (name) this.poseName = name; this.pose = name; }
 
   setShadow(on) { for (const m of this.meshes) m.castShadow = on; }
 
@@ -303,6 +449,13 @@ export class Player3D {
   }
 
   update(dt, vel, facingTarget, wind, mode = 'play') {
+    this.clock += dt;
+    if (this.skinU) {
+      const tk = this.clock < this.talkUntil;
+      const tgt = tk ? Math.max(0, Math.sin(this.clock * 17) * 0.55 + Math.sin(this.clock * 7.3) * 0.45) : 0;
+      this.jaw = lerpK(this.jaw, tgt, 25, dt);
+      this.skinU.uJaw.value = this.jaw;
+    }
     const spd = Math.hypot(vel.x, vel.z);
     this.speed = lerpK(this.speed, spd, 8, dt);
     const s = this.speed;
@@ -381,7 +534,11 @@ export class Player3D {
   }
 
   procedural(dt) {
-    const a = this.action; if (!a || this.one) { this.model.position.set(0, 0, 0); this.model.rotation.set(0, 0, 0); return; }
+    this.poseW = lerpK(this.poseW, this.pose ? 1 : 0, 6, dt);
+    const a = this.action;
+    if (!a || this.one) { this.model.position.set(0, 0, 0); this.model.rotation.set(0, 0, 0); }
+    if (this.poseW > 0.01 && this.poseName) this.gesture(this.poseName, this.poseW, this.clock, {});
+    if (!a || this.one) return;
     const u = Math.min(1, this.actionT / Math.max(0.05, this.actionDur));
     const env = Math.min(1, u * 6, (1 - u) * 5 + 0.0001);
     const o = this.actionOpts || {};
@@ -412,6 +569,90 @@ export class Player3D {
     } else if (a === 'trap') {
       this.rot(o.foot === 'L' ? 'upperleg01L' : 'upperleg01R', -0.45, 0, 0, env);
       this.rot(o.foot === 'L' ? 'lowerleg01L' : 'lowerleg01R', 0.5, 0, 0, env);
+    } else this.gesture(a, env, this.actionT, o);
+  }
+
+  // arahkan tulang agar menunjuk ke arah d (ruang karakter: +x kiri, +y atas, +z depan), bobot w
+  aim(bone, d, w) {
+    const b = this.bones[bone], c = this.bones[CHILD[bone]];
+    if (!b || !c || w <= 0.001) return;
+    b.updateWorldMatrix(true, false);
+    b.getWorldPosition(_v1); c.getWorldPosition(_v2);
+    _v2.sub(_v1).normalize();
+    _v3.set(d[0], d[1], d[2]).normalize().applyQuaternion(this.root.getWorldQuaternion(_q2));
+    _q3.setFromUnitVectors(_v2, _v3); // rotasi dunia
+    b.getWorldQuaternion(_q4); _q3.multiply(_q4); // dunia baru
+    b.parent.getWorldQuaternion(_q4).invert(); _q4.multiply(_q3); // lokal baru
+    b.quaternion.slerp(_q4, Math.min(1, w));
+    b.updateMatrixWorld(true);
+  }
+
+  // gestur prosedural (dipakai sebagai aksi sementara atau pose menetap)
+  gesture(a, w, t, o) {
+    const A = (b, x, y, z, k = 1) => this.aim(b, [x, y, z], w * k);
+    const AA = (b, x, y, z, k = 1) => { A(b + 'L', x, y, z, k); A(b + 'R', -x, y, z, k); }; // simetris
+    const S = Math.sin;
+    switch (a) {
+      case 'protest': { // kedua tangan terbuka ke depan, protes
+        const sh = S(t * 9) * 0.25;
+        AA('upperarm01', 0.45, -0.35 + sh, 0.8); AA('lowerarm01', 0.4, 0.25 + sh, 0.9);
+        A('spine01', 0, 1, 0.18); break;
+      }
+      case 'argue': { // menunjuk-nunjuk
+        const sh = S(t * 8) * 0.25;
+        A('upperarm01R', -0.25, 0.05 + sh, 1); A('lowerarm01R', -0.1, 0.25 + sh, 1);
+        A('upperarm01L', 0.35, -0.9, -0.1); A('lowerarm01L', -0.5, -0.2, 0.5);
+        A('spine01', 0, 1, -0.12); break;
+      }
+      case 'push': { // mendorong lawan
+        const k = Math.min(1, t / 0.25);
+        AA('upperarm01', 0.25, -0.05, 1); AA('lowerarm01', 0.05, 0.6 * (1 - k) + 0.05, 1);
+        A('spine01', 0, 1, 0.35 * k); break;
+      }
+      case 'pushed': AA('upperarm01', 0.85, -0.2, 0.35); AA('lowerarm01', 0.8, 0.1, 0.5); A('spine01', 0, 1, -0.4); break;
+      case 'ear': { // wasit: tangan di telinga (komunikasi VAR)
+        A('upperarm01R', -0.9, -0.15, 0.25); A('lowerarm01R', 0.45, 0.88, 0.05); break;
+      }
+      case 'tvsign': { // gambar kotak layar TV
+        const ph = (t * 0.8) % 1;
+        const spread = ph < 0.25 ? ph * 4 : ph < 0.5 ? 1 : ph < 0.75 ? 1 - (ph - 0.5) * 4 : 0;
+        const down = ph < 0.25 ? 0 : ph < 0.5 ? (ph - 0.25) * 4 : ph < 0.75 ? 1 : 1 - (ph - 0.75) * 4;
+        AA('upperarm01', 0.25 + spread * 0.35, -0.2 - down * 0.35, 0.9); AA('lowerarm01', -0.25 + spread * 0.7, 0.35 - down * 0.6, 0.9); break;
+      }
+      case 'cardup': A('upperarm01R', -0.12, 1, 0.12); A('lowerarm01R', -0.05, 1, 0.1); break;
+      case 'point': A('upperarm01R', -0.55, 0.05, 0.85); A('lowerarm01R', -0.55, 0.08, 0.85); break;
+      case 'whistle': A('upperarm01R', -0.35, -0.55, 0.65); A('lowerarm01R', 0.55, 0.8, 0.25); break;
+      case 'handshake': A('upperarm01R', -0.05, -0.75, 0.6); A('lowerarm01R', 0.08, -0.05 + S(t * 11) * 0.15, 1); break;
+      case 'sign': { // menandatangani di meja
+        A('spine01', 0, 1, 0.55); A('neck01', 0, 1, 0.7);
+        A('upperarm01R', -0.12, -0.7, 0.6); A('lowerarm01R', 0.25 + S(t * 9) * 0.08, -0.35, 0.9);
+        A('upperarm01L', 0.15, -0.75, 0.55); A('lowerarm01L', -0.3, -0.35, 0.9); break;
+      }
+      case 'holdup': AA('upperarm01', 0.3, -0.35, 0.9); AA('lowerarm01', -0.2, 0.45, 0.9); break;
+      case 'clap': {
+        const c = Math.abs(S(t * 9));
+        AA('upperarm01', 0.22, -0.5, 0.8); AA('lowerarm01', -0.3 + c * 0.4, 0.25, 0.85); break;
+      }
+      case 'cross': AA('upperarm01', 0.25, -0.8, 0.45); AA('lowerarm01', -1, 0.08, 0.3); break;
+      case 'talkhands': { // gestur bicara
+        A('upperarm01L', 0.25, -0.85 + S(t * 3.1) * 0.15, 0.4); A('upperarm01R', -0.25, -0.85 + S(t * 2.6 + 1) * 0.15, 0.4);
+        A('lowerarm01L', 0.1, 0.05 + S(t * 4.3) * 0.3, 1); A('lowerarm01R', -0.1, 0.05 + S(t * 3.7 + 2) * 0.3, 1); break;
+      }
+      case 'sit': {
+        this.model.position.y = -0.47 * w; this.model.position.z = -0.06 * w;
+        AA('upperleg01', 0.12, -0.05, 1); AA('lowerleg01', 0.05, -1, 0.08);
+        AA('upperarm01', 0.2, -0.85, 0.42); AA('lowerarm01', 0.05, -0.3, 1); break;
+      }
+      case 'juggle': { // keepy-uppy (dipakai di lobi)
+        const ph = (t * 1.6) % 2, left = ph >= 1, q = ph % 1;
+        const lift = q < 0.5 ? Math.sin((q / 0.5) * Math.PI) : 0;
+        A('upperleg01' + (left ? 'L' : 'R'), 0, -1, lift * 0.9); A('lowerleg01' + (left ? 'L' : 'R'), 0, -1, lift * 0.25);
+        A('neck01', 0, 1, 0.45); AA('upperarm01', 0.45, -0.9, 0.05); break;
+      }
+      case 'drum': { const c = Math.max(0, S(t * 12)); A('upperarm01R', -0.2, -0.6, 0.7); A('lowerarm01R', 0, 0.5 - c * 0.7, 1); A('upperarm01L', 0.3, -0.6, 0.7); A('lowerarm01L', -0.4, 0, 1); break; }
+      case 'cheer': { const c = S(t * 6) * 0.3; AA('upperarm01', 0.45, 1, c); AA('lowerarm01', 0.35, 1, c); break; }
+      case 'wavehand': { const c = S(t * 7) * 0.35; A('upperarm01R', -0.55, 0.75, 0.1); A('lowerarm01R', -0.1 + c, 1, 0.1); break; }
+      default: break;
     }
   }
 }
